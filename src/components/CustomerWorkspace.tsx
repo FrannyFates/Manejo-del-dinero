@@ -1,0 +1,1503 @@
+import { useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  Calculator,
+  Check,
+  CheckCircle2,
+  ClipboardList,
+  Coins,
+  HelpCircle,
+  Minus,
+  Plus,
+  Printer,
+  ReceiptText,
+  Search,
+  ShoppingBag,
+  Store,
+  Trash2,
+  Volume2,
+  X,
+  XCircle,
+} from 'lucide-react';
+import {
+  CurrencyOption,
+  decomposeAmountToItems,
+} from '../data/chileanCurrency';
+import { FOOD_CATEGORIES } from '../data/initialFoods';
+import {
+  CartItem,
+  FoodCategory,
+  FoodItem,
+  SaleTransaction,
+} from '../types/store';
+import {
+  calculateCartBreakdown,
+  calculateUnitFinalPrice,
+  formatCurrency,
+  formatQuantity,
+  getStockStatus,
+  getUnitStep,
+  roundMoney,
+  roundQuantity,
+} from '../utils/pricing';
+import { isSpeechSupported, speakSpanish } from '../utils/speech';
+import { ChileanCashSelector } from './ChileanCashSelector';
+import { FoodVisual } from './FoodVisual';
+import { StorePictorialAlgorithm } from './StorePictorialAlgorithm';
+
+type CustomerStep = 'list' | 'aisles' | 'payment' | 'change';
+
+interface ShoppingListItem {
+  id: string;
+  foodId?: string;
+  name: string;
+  targetQuantity: number;
+  unitLabel: string;
+  category?: FoodCategory;
+}
+
+interface CustomerWorkspaceProps {
+  foods: FoodItem[];
+  cart: CartItem[];
+  storeDiscountPercent: number;
+  studentName: string;
+  onSetStoreDiscount: (discount: number) => void;
+  onAddToCart: (foodId: string, delta: number) => void;
+  onRemoveFromCart: (foodId: string) => void;
+  onClearCart: () => void;
+  onCompletePurchase: (cashReceived: number) => SaleTransaction | null;
+}
+
+const STORE_DISCOUNT_OPTIONS = [0, 5, 10, 15, 20];
+
+export function CustomerWorkspace({
+  foods,
+  cart,
+  storeDiscountPercent,
+  studentName,
+  onSetStoreDiscount,
+  onAddToCart,
+  onRemoveFromCart,
+  onClearCart,
+  onCompletePurchase,
+}: CustomerWorkspaceProps) {
+  const [step, setStep] = useState<CustomerStep>('list');
+
+  // Step 1: Shopping list state
+  const [shoppingList, setShoppingList] = useState<ShoppingListItem[]>([]);
+  const [customItemName, setCustomItemName] = useState('');
+  const [customItemQty, setCustomItemQty] = useState('1');
+
+  // Step 2: Aisles state
+  const [searchQuery, setSearchQuery] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<'all' | FoodCategory>('all');
+
+  // Step 3: Payment state
+  const [cashValue, setCashValue] = useState<number>(0);
+  const [tapHistory, setTapHistory] = useState<number[]>([]);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [showPaymentAlgorithm, setShowPaymentAlgorithm] = useState(false);
+
+  // Step 4: Change request state
+  const [selectedChangeGuess, setSelectedChangeGuess] = useState<number | null>(null);
+  const [changeFeedback, setChangeFeedback] = useState<string | null>(null);
+  const [showChangeHelp, setShowChangeHelp] = useState(false);
+  const [showChangeAlgorithm, setShowChangeAlgorithm] = useState(false);
+
+  // Completed receipt modal
+  const [latestReceipt, setLatestReceipt] = useState<SaleTransaction | null>(null);
+
+  const speechAvailable = useMemo(() => isSpeechSupported(), []);
+
+  const cartQuantityMap = useMemo(
+    () => new Map(cart.map((entry) => [entry.foodId, entry.quantity])),
+    [cart]
+  );
+
+  const listByFoodId = useMemo(
+    () =>
+      new Map(
+        shoppingList
+          .filter((item) => item.foodId)
+          .map((item) => [item.foodId as string, item])
+      ),
+    [shoppingList]
+  );
+
+  const filteredFoods = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return foods.filter((item) => {
+      if (categoryFilter !== 'all' && item.category !== categoryFilter) {
+        return false;
+      }
+      if (query) {
+        return (
+          item.name.toLowerCase().includes(query) ||
+          item.category.toLowerCase().includes(query) ||
+          item.sku.toLowerCase().includes(query)
+        );
+      }
+      return true;
+    });
+  }, [foods, searchQuery, categoryFilter]);
+
+  const { breakdown, lines } = useMemo(
+    () => calculateCartBreakdown(cart, foods, storeDiscountPercent),
+    [cart, foods, storeDiscountPercent]
+  );
+
+  const isCashSufficient = cashValue >= breakdown.finalTotal && breakdown.finalTotal > 0;
+  const expectedChange = Math.max(0, roundMoney(cashValue - breakdown.finalTotal));
+  const changeCurrencyPieces = useMemo<CurrencyOption[]>(
+    () => (expectedChange > 0 ? decomposeAmountToItems(expectedChange) : []),
+    [expectedChange]
+  );
+
+  // Generate 3 clear change options for Step 4 active practice
+  const changeOptions = useMemo(() => {
+    if (expectedChange <= 0) return [];
+    const options = new Set<number>([expectedChange]);
+    const stepA = expectedChange >= 1000 ? 500 : 100;
+    const stepB = expectedChange >= 2000 ? 1000 : 200;
+
+    options.add(expectedChange + stepA);
+    if (expectedChange > stepB) {
+      options.add(expectedChange - stepB);
+    } else {
+      options.add(expectedChange + stepB);
+    }
+
+    return Array.from(options).sort((a, b) => a - b);
+  }, [expectedChange]);
+
+  // Shopping list handlers
+  const handleToggleFoodInList = (food: FoodItem) => {
+    const unitStep = getUnitStep(food.unit);
+    setShoppingList((prev) => {
+      const existing = prev.find((item) => item.foodId === food.id);
+      if (existing) {
+        return prev.map((item) =>
+          item.foodId === food.id
+            ? { ...item, targetQuantity: roundQuantity(item.targetQuantity + unitStep) }
+            : item
+        );
+      }
+      return [
+        ...prev,
+        {
+          id: `list-${food.id}`,
+          foodId: food.id,
+          name: food.name,
+          targetQuantity: unitStep,
+          unitLabel: food.unit,
+          category: food.category,
+        },
+      ];
+    });
+  };
+
+  const handleAdjustListQty = (id: string, delta: number) => {
+    setShoppingList((prev) =>
+      prev
+        .map((item) => {
+          if (item.id !== id) return item;
+          const next = roundQuantity(item.targetQuantity + delta);
+          return next <= 0 ? null : { ...item, targetQuantity: next };
+        })
+        .filter((item): item is ShoppingListItem => item !== null)
+    );
+  };
+
+  const handleAddCustomListItem = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = customItemName.trim();
+    if (!trimmed) return;
+    const qty = Math.max(1, parseFloat(customItemQty) || 1);
+    setShoppingList((prev) => [
+      ...prev,
+      {
+        id: `custom-${Date.now()}`,
+        name: trimmed,
+        targetQuantity: qty,
+        unitLabel: qty === 1 ? 'unidad' : 'unidades',
+      },
+    ]);
+    setCustomItemName('');
+    setCustomItemQty('1');
+  };
+
+  const handleLoadSuggestedList = () => {
+    const available = foods.filter((f) => f.stock > 0).slice(0, 3);
+    const items: ShoppingListItem[] = available.map((food) => ({
+      id: `list-${food.id}`,
+      foodId: food.id,
+      name: food.name,
+      targetQuantity: getUnitStep(food.unit),
+      unitLabel: food.unit,
+      category: food.category,
+    }));
+    setShoppingList(items);
+  };
+
+  // Payment handlers
+  const handleAddCashAmount = (amount: number) => {
+    setCheckoutError(null);
+    setCashValue((prev) => roundMoney(prev + amount));
+    setTapHistory((prev) => [...prev, amount]);
+  };
+
+  const handleUndoCashTap = () => {
+    if (tapHistory.length === 0) return;
+    const lastAmount = tapHistory[tapHistory.length - 1];
+    setTapHistory((prev) => prev.slice(0, -1));
+    setCashValue((prev) => Math.max(0, roundMoney(prev - lastAmount)));
+  };
+
+  const handleSetExactCash = () => {
+    setCheckoutError(null);
+    setCashValue(breakdown.finalTotal);
+    setTapHistory([]);
+  };
+
+  const handleClearCash = () => {
+    setCheckoutError(null);
+    setCashValue(0);
+    setTapHistory([]);
+  };
+
+  const handleManualCashChange = (value: number) => {
+    setCheckoutError(null);
+    setCashValue(value);
+    setTapHistory([]);
+  };
+
+  const handleClearCartAndCash = () => {
+    onClearCart();
+    setCashValue(0);
+    setTapHistory([]);
+    setCheckoutError(null);
+    setShowPaymentAlgorithm(false);
+    setSelectedChangeGuess(null);
+    setChangeFeedback(null);
+    setShowChangeHelp(false);
+    setShowChangeAlgorithm(false);
+  };
+
+  const finalizePurchase = () => {
+    const tx = onCompletePurchase(cashValue);
+    if (tx) {
+      setLatestReceipt(tx);
+      setCashValue(0);
+      setTapHistory([]);
+      setShowPaymentAlgorithm(false);
+      setSelectedChangeGuess(null);
+      setChangeFeedback(null);
+      setShowChangeHelp(false);
+      setShowChangeAlgorithm(false);
+      setShoppingList([]);
+      setStep('list');
+    }
+  };
+
+  const handleProceedFromPayment = () => {
+    setCheckoutError(null);
+    if (lines.length === 0) {
+      setCheckoutError('Agrega al menos un alimento antes de pagar.');
+      return;
+    }
+    if (!isCashSufficient) {
+      setCheckoutError('Toca las monedas o billetes hasta completar el total a pagar.');
+      return;
+    }
+
+    if (expectedChange === 0) {
+      finalizePurchase();
+    } else {
+      setSelectedChangeGuess(null);
+      setChangeFeedback(null);
+      setShowChangeHelp(false);
+      setStep('change');
+    }
+  };
+
+  const handleSelectChangeGuess = (guess: number) => {
+    setSelectedChangeGuess(guess);
+    if (guess === expectedChange) {
+      setChangeFeedback(
+        `¡Correcto! Tu vuelto es ${formatCurrency(expectedChange)}. Ahora puedes solicitarlo.`
+      );
+    } else {
+      setChangeFeedback(
+        `Elegiste ${formatCurrency(guess)}. Recuerda restar: ${formatCurrency(cashValue)} menos ${formatCurrency(breakdown.finalTotal)}.`
+      );
+    }
+  };
+
+  const stepAudioInstruction = useMemo(() => {
+    if (step === 'list') {
+      return 'Paso 1: Crea tu lista de compras eligiendo los alimentos que necesitas llevar, o pasa directo a los pasillos.';
+    }
+    if (step === 'aisles') {
+      return `Paso 2: Explora los pasillos de la tienda y agrega las cantidades de cada alimento. Llevas ${formatCurrency(breakdown.finalTotal)} en tu canasta.`;
+    }
+    if (step === 'payment') {
+      return `Paso 3: El total a pagar es ${formatCurrency(breakdown.finalTotal)}. Toca las monedas y billetes chilenos para entregar tu pago.`;
+    }
+    return `Paso 4: Pagaste con ${formatCurrency(cashValue)} por una compra de ${formatCurrency(breakdown.finalTotal)}. Calcula y solicita tu vuelto.`;
+  }, [step, breakdown.finalTotal, cashValue]);
+
+  const stepItems = [
+    { id: 'list' as const, num: 1, label: 'Lista de compras', Icon: ClipboardList },
+    { id: 'aisles' as const, num: 2, label: 'Pasillos y productos', Icon: Store },
+    { id: 'payment' as const, num: 3, label: 'Entregar dinero', Icon: ShoppingBag },
+    { id: 'change' as const, num: 4, label: 'Pedir vuelto', Icon: Coins },
+  ];
+
+  const isStepClickable = (targetId: CustomerStep) => {
+    if (targetId === 'list' || targetId === 'aisles') return true;
+    if (targetId === 'payment') return lines.length > 0;
+    if (targetId === 'change') return lines.length > 0 && expectedChange > 0;
+    return false;
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* DUA 4-Step Progress Bar + Audio Narration Support */}
+      <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <nav
+            aria-label="Pasos para comprar en la tienda"
+            className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:flex lg:flex-wrap lg:items-center"
+          >
+            {stepItems.map((item) => {
+              const Icon = item.Icon;
+              const isActive = step === item.id;
+              const enabled = isStepClickable(item.id);
+
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  disabled={!enabled}
+                  onClick={() => enabled && setStep(item.id)}
+                  className={`flex h-11 items-center gap-2 rounded-lg border px-3.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                    isActive
+                      ? 'border-blue-700 bg-blue-700 text-white'
+                      : enabled
+                        ? 'border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100'
+                        : 'border-slate-100 bg-slate-50/50 text-slate-400 cursor-not-allowed'
+                  }`}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span>
+                    {item.num}. {item.label}
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
+
+          {speechAvailable && (
+            <button
+              type="button"
+              onClick={() => speakSpanish(stepAudioInstruction)}
+              className="flex h-11 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-50 whitespace-nowrap shrink-0"
+            >
+              <Volume2 className="h-4 w-4 text-blue-700" />
+              Escuchar paso actual
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* STEP 1: CREAR LISTA DE COMPRAS */}
+      {step === 'list' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+          {/* Left: Diverse Ways to Build Shopping List */}
+          <section className="space-y-5 rounded-xl border border-slate-200 bg-white p-5 sm:p-6 lg:col-span-7">
+            <div className="flex flex-col gap-3 border-b border-slate-200 pb-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="font-display text-xl font-semibold text-slate-900">
+                  Paso 1 · Arma tu lista de compras
+                </h2>
+                <p className="mt-0.5 text-sm text-slate-600">
+                  Elige los alimentos que vas a buscar en los pasillos o escribe los tuyos.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleLoadSuggestedList}
+                className="h-10 rounded-lg border border-slate-200 bg-slate-50 px-3.5 text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-100 whitespace-nowrap shrink-0"
+              >
+                Usar lista de ejemplo
+              </button>
+            </div>
+
+            {/* Option A: Tap available store foods */}
+            <div>
+              <p className="mb-3 text-xs font-semibold text-slate-600">
+                Toca un alimento de la tienda para anotarlo en tu lista:
+              </p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {foods
+                  .filter((f) => f.stock > 0)
+                  .map((food) => {
+                    const inList = listByFoodId.get(food.id);
+                    const { finalUnitPrice } = calculateUnitFinalPrice(food);
+                    return (
+                      <button
+                        key={food.id}
+                        type="button"
+                        onClick={() => handleToggleFoodInList(food)}
+                        className={`flex items-center gap-3 rounded-xl border p-3 text-left transition-colors ${
+                          inList
+                            ? 'border-blue-600 bg-blue-50/50'
+                            : 'border-slate-200 bg-white hover:bg-slate-50'
+                        }`}
+                      >
+                        <FoodVisual
+                          name={food.name}
+                          category={food.category}
+                          imageUrl={food.imageUrl}
+                          compact
+                          className="h-12 w-12 shrink-0 rounded-lg border border-slate-200"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold text-slate-900">
+                            {food.name}
+                          </p>
+                          <p className="mt-0.5 font-mono text-xs text-slate-600 tabular-nums">
+                            {formatCurrency(finalUnitPrice)} / {food.unit}
+                          </p>
+                        </div>
+                        <span className="font-mono text-xs font-semibold text-blue-700 shrink-0">
+                          {inList
+                            ? `${formatQuantity(inList.targetQuantity, food.unit)}`
+                            : '+ Anotar'}
+                        </span>
+                      </button>
+                    );
+                  })}
+              </div>
+            </div>
+
+            {/* Option B: Write a custom reminder */}
+            <form
+              onSubmit={handleAddCustomListItem}
+              className="border-t border-slate-200 pt-5"
+            >
+              <p className="mb-2.5 text-xs font-semibold text-slate-600">
+                O escribe otro alimento que quieras recordar:
+              </p>
+              <div className="flex flex-col gap-2.5 sm:flex-row">
+                <input
+                  type="text"
+                  value={customItemName}
+                  onChange={(e) => setCustomItemName(e.target.value)}
+                  placeholder="Ej. Agua mineral o fruta"
+                  className="h-11 flex-1 rounded-lg border border-slate-200 px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-700 focus:outline-none"
+                />
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={customItemQty}
+                  onChange={(e) => setCustomItemQty(e.target.value)}
+                  aria-label="Cantidad deseada"
+                  className="h-11 w-24 rounded-lg border border-slate-200 px-3 text-center font-mono text-sm text-slate-900 tabular-nums focus:border-blue-700 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  className="h-11 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                >
+                  Anotar
+                </button>
+              </div>
+            </form>
+          </section>
+
+          {/* Right: Current Shopping List Summary */}
+          <aside className="space-y-5 rounded-xl border border-slate-200 bg-white p-5 sm:p-6 lg:col-span-5 lg:sticky lg:top-6">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-4">
+              <div>
+                <h3 className="font-display text-lg font-semibold text-slate-900">
+                  Tu lista para hoy
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {shoppingList.length}{' '}
+                  {shoppingList.length === 1 ? 'producto anotado' : 'productos anotados'}
+                </p>
+              </div>
+              {shoppingList.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShoppingList([])}
+                  className="text-xs font-medium text-slate-500 hover:text-red-700"
+                >
+                  Limpiar lista
+                </button>
+              )}
+            </div>
+
+            {shoppingList.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-slate-200 py-10 text-center px-4">
+                <p className="text-sm font-medium text-slate-700">
+                  Tu lista está vacía
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Toca los alimentos de la izquierda para armar tu lista, o pasa directo a explorar los pasillos.
+                </p>
+              </div>
+            ) : (
+              <ul className="divide-y divide-slate-100">
+                {shoppingList.map((entry) => {
+                  const stepDelta = entry.unitLabel === 'kg' ? 0.5 : 1;
+                  return (
+                    <li
+                      key={entry.id}
+                      className="flex items-center justify-between gap-3 py-3"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium text-slate-900">
+                          {entry.name}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          Cantidad deseada:{' '}
+                          <span className="font-mono font-medium text-slate-700">
+                            {entry.targetQuantity} {entry.unitLabel}
+                          </span>
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleAdjustListQty(entry.id, -stepDelta)}
+                          aria-label={`Disminuir ${entry.name}`}
+                          className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100"
+                        >
+                          <Minus className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleAdjustListQty(entry.id, stepDelta)}
+                          aria-label={`Aumentar ${entry.name}`}
+                          className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100"
+                        >
+                          <Plus className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setShoppingList((prev) =>
+                              prev.filter((i) => i.id !== entry.id)
+                            )
+                          }
+                          aria-label={`Quitar ${entry.name} de la lista`}
+                          className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-700"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+
+            <div className="space-y-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setStep('aisles')}
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 text-sm font-semibold text-white transition-colors hover:bg-blue-800 whitespace-nowrap"
+              >
+                {shoppingList.length > 0
+                  ? 'Ir a recorrer los pasillos'
+                  : 'Explorar los pasillos sin lista'}
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* STEP 2: EXPLORAR PASILLOS Y ELEGIR CANTIDADES */}
+      {step === 'aisles' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+          {/* Left: Aisle Selector + Products */}
+          <section className="space-y-5 lg:col-span-8">
+            <div className="rounded-xl border border-slate-200 bg-white p-5">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h2 className="font-display text-xl font-semibold text-slate-900">
+                    Paso 2 · Pasillos de la tienda
+                  </h2>
+                  <p className="mt-0.5 text-sm text-slate-600">
+                    Elige un pasillo y selecciona la cantidad de cada alimento que quieres llevar.
+                  </p>
+                </div>
+                <div className="relative w-full sm:w-60">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Buscar alimento..."
+                    className="h-11 w-full rounded-lg border border-slate-200 bg-slate-50/60 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-700 focus:bg-white focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              {/* Large Visual Aisle Tabs */}
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCategoryFilter('all')}
+                  className={`h-10 rounded-lg border px-3.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                    categoryFilter === 'all'
+                      ? 'border-slate-900 bg-slate-900 text-white'
+                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  Todos los pasillos ({foods.length})
+                </button>
+                {FOOD_CATEGORIES.map((category, idx) => {
+                  const count = foods.filter((f) => f.category === category).length;
+                  if (count === 0) return null;
+                  return (
+                    <button
+                      key={category}
+                      type="button"
+                      onClick={() => setCategoryFilter(category)}
+                      className={`h-10 rounded-lg border px-3.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                        categoryFilter === category
+                          ? 'border-slate-900 bg-slate-900 text-white'
+                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      Pasillo {idx + 1} · {category} ({count})
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {filteredFoods.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-200 bg-white py-14 text-center">
+                <p className="text-sm font-medium text-slate-700">
+                  No hay alimentos en este pasillo con esa búsqueda.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                {filteredFoods.map((item) => {
+                  const inCartQty = cartQuantityMap.get(item.id) ?? 0;
+                  const remainingStock = Math.max(0, item.stock - inCartQty);
+                  const status = getStockStatus(item);
+                  const stepQty = getUnitStep(item.unit);
+                  const { finalUnitPrice } = calculateUnitFinalPrice(item);
+                  const listMatch = listByFoodId.get(item.id);
+
+                  return (
+                    <article
+                      key={item.id}
+                      className={`group flex flex-col overflow-hidden rounded-xl border bg-white transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-sm ${
+                        listMatch ? 'border-blue-300' : 'border-slate-200'
+                      }`}
+                    >
+                      <FoodVisual
+                        name={item.name}
+                        category={item.category}
+                        imageUrl={item.imageUrl}
+                        className="aspect-[4/3] w-full border-b border-slate-100"
+                      />
+
+                      <div className="flex flex-1 flex-col justify-between p-4">
+                        <div>
+                          <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
+                            <span className="truncate">{item.category}</span>
+                            <div className="flex items-center gap-2 shrink-0">
+                              {item.discountPercent > 0 && (
+                                <span className="font-mono font-semibold text-emerald-700">
+                                  -{item.discountPercent}% oferta
+                                </span>
+                              )}
+                              {speechAvailable && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    speakSpanish(
+                                      `${item.name}. Cuesta ${formatCurrency(finalUnitPrice)} por ${item.unit}.`
+                                    )
+                                  }
+                                  aria-label={`Escuchar precio de ${item.name}`}
+                                  className="flex h-7 w-7 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-blue-700"
+                                >
+                                  <Volume2 className="h-4 w-4" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          <h3 className="mt-1 font-display text-lg font-semibold text-slate-900 line-clamp-1">
+                            {item.name}
+                          </h3>
+
+                          {listMatch && (
+                            <p className="mt-1 text-xs font-medium text-blue-700">
+                              En tu lista: pediste {formatQuantity(listMatch.targetQuantity, item.unit)}
+                              {inCartQty >= listMatch.targetQuantity ? ' (Listo)' : ''}
+                            </p>
+                          )}
+
+                          <div className="mt-2 flex items-baseline gap-2 font-mono tabular-nums">
+                            <span className="text-xl font-semibold text-slate-900">
+                              {formatCurrency(finalUnitPrice)}
+                            </span>
+                            <span className="text-xs text-slate-500">por {item.unit}</span>
+                            {item.discountPercent > 0 && (
+                              <span className="text-xs text-slate-400 line-through">
+                                {formatCurrency(item.unitPrice)}
+                              </span>
+                            )}
+                          </div>
+
+                          <p className="mt-1.5 text-xs text-slate-600">
+                            {item.taxPercent === 0 ? 'Sin IVA' : `Incluye IVA ${item.taxPercent}%`}
+                            <span aria-hidden="true"> · </span>
+                            {status.code === 'out' ? (
+                              <span className="inline-flex items-center gap-1 font-medium text-red-700">
+                                <XCircle className="h-3.5 w-3.5" />
+                                Sin stock
+                              </span>
+                            ) : status.code === 'low' ? (
+                              <span className="inline-flex items-center gap-1 font-medium text-amber-700">
+                                <AlertTriangle className="h-3.5 w-3.5" />
+                                Quedan {formatQuantity(remainingStock, item.unit)}
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-slate-600">
+                                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" />
+                                Hay {formatQuantity(remainingStock, item.unit)}
+                              </span>
+                            )}
+                          </p>
+                        </div>
+
+                        <div className="mt-4 border-t border-slate-100 pt-3">
+                          {inCartQty === 0 ? (
+                            <button
+                              type="button"
+                              onClick={() => onAddToCart(item.id, stepQty)}
+                              disabled={item.stock <= 0}
+                              className="h-11 w-full rounded-lg bg-blue-700 px-4 text-sm font-medium text-white transition-colors hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 whitespace-nowrap"
+                            >
+                              {item.stock <= 0
+                                ? 'Sin existencias'
+                                : `Agregar (${formatQuantity(stepQty, item.unit)})`}
+                            </button>
+                          ) : (
+                            <div className="flex items-center justify-between gap-2">
+                              <button
+                                type="button"
+                                onClick={() => onAddToCart(item.id, -stepQty)}
+                                aria-label={`Quitar ${item.name}`}
+                                className="flex h-11 w-11 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:bg-slate-100"
+                              >
+                                <Minus className="h-4 w-4" />
+                              </button>
+                              <span className="font-mono text-sm font-semibold text-blue-800 tabular-nums">
+                                {formatQuantity(inCartQty, item.unit)}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => onAddToCart(item.id, stepQty)}
+                                disabled={inCartQty + stepQty > item.stock}
+                                aria-label={`Agregar más ${item.name}`}
+                                className="flex h-11 w-11 items-center justify-center rounded-lg border border-blue-200 bg-blue-50 text-blue-800 transition-colors hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-40"
+                              >
+                                <Plus className="h-4 w-4" />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* Right: Checklist + Basket Summary + Next Step CTA */}
+          <aside className="space-y-5 lg:col-span-4 lg:sticky lg:top-6">
+            {shoppingList.length > 0 && (
+              <div className="rounded-xl border border-slate-200 bg-white p-5">
+                <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+                  <h3 className="font-display text-base font-semibold text-slate-900">
+                    Tu lista de compras
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setStep('list')}
+                    className="text-xs font-medium text-blue-700 hover:underline"
+                  >
+                    Editar lista
+                  </button>
+                </div>
+                <ul className="mt-3 space-y-2.5 text-sm">
+                  {shoppingList.map((entry) => {
+                    const inCartQty = entry.foodId
+                      ? cartQuantityMap.get(entry.foodId) ?? 0
+                      : 0;
+                    const isDone = entry.foodId
+                      ? inCartQty >= entry.targetQuantity
+                      : false;
+
+                    return (
+                      <li
+                        key={entry.id}
+                        className="flex items-center justify-between gap-2"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (entry.category) {
+                              setCategoryFilter(entry.category);
+                            }
+                          }}
+                          className={`flex items-center gap-2 text-left text-xs ${
+                            isDone
+                              ? 'text-emerald-800 line-through'
+                              : 'text-slate-800 hover:text-blue-700'
+                          }`}
+                        >
+                          <span
+                            className={`flex h-5 w-5 items-center justify-center rounded border shrink-0 ${
+                              isDone
+                                ? 'border-emerald-600 bg-emerald-600 text-white'
+                                : 'border-slate-300 bg-white'
+                            }`}
+                          >
+                            {isDone && <Check className="h-3.5 w-3.5" />}
+                          </span>
+                          <span>
+                            {entry.name} ({entry.targetQuantity} {entry.unitLabel})
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+
+            <div className="rounded-xl border border-slate-200 bg-white p-5">
+              <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+                <div className="flex items-center gap-2">
+                  <ShoppingBag className="h-5 w-5 text-blue-700" />
+                  <h3 className="font-display text-lg font-semibold text-slate-900">
+                    Tu canasta
+                  </h3>
+                </div>
+                {lines.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleClearCartAndCash}
+                    className="text-xs font-medium text-slate-500 hover:text-red-700"
+                  >
+                    Vaciar
+                  </button>
+                )}
+              </div>
+
+              {lines.length === 0 ? (
+                <p className="py-6 text-center text-xs text-slate-500">
+                  Todavía no agregas alimentos. Toca &ldquo;Agregar&rdquo; en cualquier producto del pasillo.
+                </p>
+              ) : (
+                <div className="mt-3 space-y-3">
+                  <ul className="max-h-52 divide-y divide-slate-100 overflow-y-auto pr-1 text-sm">
+                    {lines.map((line) => (
+                      <li
+                        key={line.foodId}
+                        className="flex items-center justify-between gap-2 py-2.5"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-slate-900">
+                            {line.name}
+                          </p>
+                          <p className="font-mono text-xs text-slate-500 tabular-nums">
+                            {formatQuantity(line.quantity, line.unit)}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="font-mono text-sm font-semibold text-slate-900 tabular-nums">
+                            {formatCurrency(line.lineTotal)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => onRemoveFromCart(line.foodId)}
+                            aria-label={`Quitar ${line.name}`}
+                            className="flex h-8 w-8 items-center justify-center rounded text-slate-400 hover:bg-red-50 hover:text-red-700"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+
+                  <div className="flex items-baseline justify-between border-t border-slate-200 pt-3">
+                    <span className="text-sm font-semibold text-slate-900">
+                      Total estimado
+                    </span>
+                    <span className="font-mono text-2xl font-bold text-slate-900 tabular-nums">
+                      {formatCurrency(breakdown.finalTotal)}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              <div className="mt-4 space-y-2.5">
+                <button
+                  type="button"
+                  disabled={lines.length === 0}
+                  onClick={() => {
+                    setCheckoutError(null);
+                    setStep('payment');
+                  }}
+                  className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 whitespace-nowrap"
+                >
+                  Ir a pagar en caja
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStep('list')}
+                  className="flex h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  Volver a mi lista
+                </button>
+              </div>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* STEP 3: ENTREGAR EL DINERO CORRESPONDIENTE */}
+      {step === 'payment' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+          {/* Left: Clear Itemized Breakdown & Store Discount */}
+          <section className="space-y-5 rounded-xl border border-slate-200 bg-white p-6 lg:col-span-5">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-4">
+              <div>
+                <h2 className="font-display text-xl font-semibold text-slate-900">
+                  Paso 3 · Tu cuenta en caja
+                </h2>
+                <p className="mt-0.5 text-sm text-slate-600">
+                  Comprador: {studentName || 'Participante'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStep('aisles')}
+                className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:underline whitespace-nowrap shrink-0"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Volver a pasillos
+              </button>
+            </div>
+
+            {lines.length === 0 ? (
+              <div className="py-8 text-center">
+                <p className="text-sm text-slate-600">Tu canasta está vacía.</p>
+                <button
+                  type="button"
+                  onClick={() => setStep('aisles')}
+                  className="mt-3 h-10 rounded-lg bg-blue-700 px-4 text-xs font-semibold text-white"
+                >
+                  Ir a los pasillos
+                </button>
+              </div>
+            ) : (
+              <>
+                <ul className="divide-y divide-slate-100 text-sm">
+                  {lines.map((line) => (
+                    <li
+                      key={line.foodId}
+                      className="flex items-center justify-between gap-3 py-2.5"
+                    >
+                      <div>
+                        <p className="font-medium text-slate-900">{line.name}</p>
+                        <p className="font-mono text-xs text-slate-500 tabular-nums">
+                          {formatQuantity(line.quantity, line.unit)} ×{' '}
+                          {formatCurrency(line.unitPrice)}
+                          {line.discountPercent > 0 && ` · -${line.discountPercent}%`}
+                          {line.taxPercent > 0 && ` · IVA ${line.taxPercent}%`}
+                        </p>
+                      </div>
+                      <span className="font-mono font-semibold text-slate-900 tabular-nums">
+                        {formatCurrency(line.lineTotal)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+
+                {/* Store-wide Discount Selector */}
+                <div className="border-t border-slate-200 pt-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-slate-700">
+                      Descuento extra de la tienda
+                    </span>
+                    <span className="font-mono text-xs font-semibold text-blue-700 tabular-nums">
+                      {storeDiscountPercent}%
+                    </span>
+                  </div>
+                  <div className="mt-2 grid grid-cols-5 gap-1.5">
+                    {STORE_DISCOUNT_OPTIONS.map((pct) => (
+                      <button
+                        key={pct}
+                        type="button"
+                        onClick={() => onSetStoreDiscount(pct)}
+                        className={`h-9 rounded-md font-mono text-xs font-medium transition-colors ${
+                          storeDiscountPercent === pct
+                            ? 'bg-blue-700 text-white'
+                            : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                        }`}
+                      >
+                        {pct}%
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Step-by-Step Math */}
+                <div className="space-y-1.5 border-t border-slate-200 pt-4 font-mono text-xs tabular-nums">
+                  <div className="flex justify-between text-slate-600">
+                    <span>1. Precio de alimentos</span>
+                    <span>{formatCurrency(breakdown.grossSubtotal)}</span>
+                  </div>
+                  {breakdown.productDiscountsTotal > 0 && (
+                    <div className="flex justify-between text-emerald-700">
+                      <span>2. Ofertas de productos</span>
+                      <span>-{formatCurrency(breakdown.productDiscountsTotal)}</span>
+                    </div>
+                  )}
+                  {breakdown.storeDiscountAmount > 0 && (
+                    <div className="flex justify-between text-emerald-700">
+                      <span>Descuento tienda ({breakdown.storeDiscountPercent}%)</span>
+                      <span>-{formatCurrency(breakdown.storeDiscountAmount)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between border-t border-slate-100 pt-1.5 font-medium text-slate-800">
+                    <span>Total sin IVA</span>
+                    <span>{formatCurrency(breakdown.taxableSubtotal)}</span>
+                  </div>
+                  {breakdown.taxLines.map((taxLine) => (
+                    <div key={taxLine.rate} className="flex justify-between text-slate-600">
+                      <span>
+                        {taxLine.rate === 0
+                          ? `Sin IVA (sobre ${formatCurrency(taxLine.taxableBase)})`
+                          : `Más IVA ${taxLine.rate}%`}
+                      </span>
+                      <span>+{formatCurrency(taxLine.taxAmount)}</span>
+                    </div>
+                  ))}
+
+                  <div className="flex items-baseline justify-between border-t border-slate-200 pt-3">
+                    <span className="font-sans text-base font-semibold text-slate-900">
+                      Total a pagar
+                    </span>
+                    <span className="text-3xl font-bold text-slate-900">
+                      {formatCurrency(breakdown.finalTotal)}
+                    </span>
+                  </div>
+                </div>
+              </>
+            )}
+          </section>
+
+          {/* Right: Interactive Chilean Cash Delivery + Optional Pictorial Algorithm */}
+          <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 lg:col-span-7">
+            <ChileanCashSelector
+              totalDue={breakdown.finalTotal}
+              cashValue={cashValue}
+              tapHistory={tapHistory}
+              onAddAmount={handleAddCashAmount}
+              onUndoLast={handleUndoCashTap}
+              onSetExact={handleSetExactCash}
+              onClearCash={handleClearCash}
+              onManualChange={handleManualCashChange}
+            />
+
+            {lines.length > 0 && (
+              <div className="border-t border-slate-200 pt-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-semibold text-slate-700">
+                      ¿Quieres calcular paso a paso con monedas y billetes?
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      Puedes sumar los productos de tu cuenta o restar para ver tu vuelto.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowPaymentAlgorithm((prev) => !prev)}
+                    className={`inline-flex h-10 items-center gap-2 rounded-lg border px-3.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                      showPaymentAlgorithm
+                        ? 'border-blue-700 bg-blue-700 text-white'
+                        : 'border-blue-200 bg-blue-50 text-blue-900 hover:bg-blue-100'
+                    }`}
+                  >
+                    <Calculator className="h-4 w-4" />
+                    {showPaymentAlgorithm
+                      ? 'Ocultar algoritmo pictórico'
+                      : 'Usar algoritmo pictórico'}
+                  </button>
+                </div>
+
+                {showPaymentAlgorithm && (
+                  <StorePictorialAlgorithm
+                    lines={lines}
+                    totalDue={breakdown.finalTotal}
+                    taxableSubtotal={breakdown.taxableSubtotal}
+                    totalTax={breakdown.totalTax}
+                    cashValue={cashValue}
+                    defaultTask={
+                      isCashSufficient && expectedChange > 0 && lines.length < 2
+                        ? 'change'
+                        : 'sum'
+                    }
+                  />
+                )}
+              </div>
+            )}
+
+            {checkoutError && (
+              <p className="rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+                {checkoutError}
+              </p>
+            )}
+
+            <button
+              type="button"
+              onClick={handleProceedFromPayment}
+              disabled={!isCashSufficient}
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 text-sm font-semibold text-white transition-colors hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 whitespace-nowrap"
+            >
+              {expectedChange === 0 && isCashSufficient ? (
+                <span>Confirmar pago exacto y ver boleta</span>
+              ) : (
+                <>
+                  <span>Entregar dinero y pedir vuelto</span>
+                  <ArrowRight className="h-4 w-4" />
+                </>
+              )}
+            </button>
+          </section>
+        </div>
+      )}
+
+      {/* STEP 4: SOLICITAR EL VUELTO CUANDO EL PAGO NO ES EXACTO */}
+      {step === 'change' && (
+        <div className="mx-auto max-w-3xl rounded-xl border border-slate-200 bg-white p-6 sm:p-8 space-y-6">
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
+            <div>
+              <h2 className="font-display text-2xl font-semibold text-slate-900">
+                Paso 4 · Solicita tu vuelto
+              </h2>
+              <p className="mt-1 text-sm text-slate-600">
+                Como pagaste más del total, revisa cuánto dinero te deben devolver.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setStep('payment')}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 whitespace-nowrap shrink-0"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Cambiar mi pago
+            </button>
+          </div>
+
+          {/* Side-by-Side Payment Comparison */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <p className="text-xs font-medium text-slate-500">Total de tu compra</p>
+              <p className="mt-1 font-mono text-2xl font-bold text-slate-900 tabular-nums">
+                {formatCurrency(breakdown.finalTotal)}
+              </p>
+            </div>
+            <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-4">
+              <p className="text-xs font-medium text-blue-800">Dinero que entregaste</p>
+              <p className="mt-1 font-mono text-2xl font-bold text-blue-900 tabular-nums">
+                {formatCurrency(cashValue)}
+              </p>
+            </div>
+          </div>
+
+          {/* Interactive Change Calculation Question */}
+          <div className="space-y-4 rounded-xl border border-slate-200 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-base font-semibold text-slate-900">
+                ¿Cuánto vuelto te corresponde pedir?
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowChangeAlgorithm((prev) => !prev)}
+                  className={`flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                    showChangeAlgorithm
+                      ? 'border-blue-700 bg-blue-700 text-white'
+                      : 'border-blue-200 bg-blue-50 text-blue-900 hover:bg-blue-100'
+                  }`}
+                >
+                  <Calculator className="h-4 w-4" />
+                  {showChangeAlgorithm
+                    ? 'Ocultar algoritmo pictórico'
+                    : 'Resolver con algoritmo pictórico'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowChangeHelp((prev) => !prev)}
+                  className="flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                >
+                  <HelpCircle className="h-4 w-4" />
+                  {showChangeHelp ? 'Ocultar ayuda' : 'Ver ayuda para calcular'}
+                </button>
+              </div>
+            </div>
+
+            {showChangeAlgorithm && (
+              <StorePictorialAlgorithm
+                lines={lines}
+                totalDue={breakdown.finalTotal}
+                taxableSubtotal={breakdown.taxableSubtotal}
+                totalTax={breakdown.totalTax}
+                cashValue={cashValue}
+                defaultTask="change"
+                onChangeSolved={(solved) => handleSelectChangeGuess(solved)}
+              />
+            )}
+
+            {showChangeHelp && (
+              <div className="rounded-lg bg-slate-50 p-3.5 font-mono text-sm text-slate-800 tabular-nums">
+                <span className="font-sans text-xs font-semibold text-slate-600 block mb-1">
+                  Resta lo que entregaste menos el total:
+                </span>
+                {formatCurrency(cashValue)} − {formatCurrency(breakdown.finalTotal)} ={' '}
+                <strong className="text-emerald-700">
+                  {formatCurrency(expectedChange)}
+                </strong>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {changeOptions.map((option) => {
+                const isSelected = selectedChangeGuess === option;
+                const isCorrect = option === expectedChange;
+
+                return (
+                  <button
+                    key={option}
+                    type="button"
+                    onClick={() => handleSelectChangeGuess(option)}
+                    className={`h-14 rounded-xl border font-mono text-lg font-bold tabular-nums transition-colors ${
+                      isSelected && isCorrect
+                        ? 'border-emerald-600 bg-emerald-50 text-emerald-900'
+                        : isSelected && !isCorrect
+                          ? 'border-amber-500 bg-amber-50 text-amber-900'
+                          : 'border-slate-200 bg-white text-slate-900 hover:border-blue-500 hover:bg-blue-50/40'
+                    }`}
+                  >
+                    {formatCurrency(option)}
+                  </button>
+                );
+              })}
+            </div>
+
+            {changeFeedback && (
+              <p
+                className={`rounded-lg px-4 py-3 text-sm font-medium ${
+                  selectedChangeGuess === expectedChange
+                    ? 'bg-emerald-50 text-emerald-900'
+                    : 'bg-amber-50 text-amber-900'
+                }`}
+              >
+                {changeFeedback}
+              </p>
+            )}
+          </div>
+
+          {/* Visual Change Coins & Banknotes Breakdown (shown once verified or help enabled) */}
+          {(selectedChangeGuess === expectedChange || showChangeHelp) &&
+            changeCurrencyPieces.length > 0 && (
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-5 space-y-3">
+                <p className="text-sm font-semibold text-emerald-900">
+                  Vuelto que recibirás ({formatCurrency(expectedChange)}):
+                </p>
+                <div className="flex flex-wrap gap-3">
+                  {changeCurrencyPieces.map((piece, idx) => (
+                    <div
+                      key={`${piece.id}-${idx}`}
+                      className="flex flex-col items-center rounded-lg border border-emerald-200 bg-white p-2.5"
+                    >
+                      <img
+                        src={piece.imageSrc}
+                        alt={piece.name}
+                        className={
+                          piece.kind === 'bill'
+                            ? 'h-10 w-20 rounded object-cover object-left'
+                            : 'h-10 w-10 object-contain'
+                        }
+                      />
+                      <span className="mt-1 font-mono text-xs font-semibold text-slate-900 tabular-nums">
+                        {formatCurrency(piece.value)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+          {/* Request Change & Finish */}
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <button
+              type="button"
+              onClick={finalizePurchase}
+              className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-6 text-sm font-semibold text-white transition-colors hover:bg-emerald-800 whitespace-nowrap"
+            >
+              <Coins className="h-4 w-4" />
+              Solicitar vuelto de {formatCurrency(expectedChange)} y ver boleta
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Receipt Modal after Completed Purchase */}
+      {latestReceipt && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[2px]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="receipt-title"
+        >
+          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-xl">
+            <div className="flex items-start justify-between border-b border-slate-200 pb-4">
+              <div className="flex items-center gap-2.5">
+                <ReceiptText className="h-5 w-5 text-emerald-700" />
+                <div>
+                  <h3
+                    id="receipt-title"
+                    className="font-display text-lg font-semibold text-slate-900"
+                  >
+                    Boleta {latestReceipt.receiptNumber}
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Compra lista · Inventario actualizado
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLatestReceipt(null)}
+                aria-label="Cerrar boleta"
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3 font-mono text-xs tabular-nums">
+              <div className="flex justify-between text-slate-500">
+                <span>Comprador</span>
+                <span className="font-sans font-medium text-slate-900">
+                  {latestReceipt.studentName}
+                </span>
+              </div>
+              <div className="flex justify-between text-slate-500">
+                <span>Fecha</span>
+                <span>{new Date(latestReceipt.timestamp).toLocaleString('es-CL')}</span>
+              </div>
+
+              <div className="space-y-2 border-y border-dashed border-slate-300 py-3">
+                {latestReceipt.lines.map((line) => (
+                  <div key={line.foodId} className="flex justify-between gap-2">
+                    <span className="font-sans text-slate-800">
+                      {line.name}{' '}
+                      <span className="font-mono text-slate-500">
+                        ({formatQuantity(line.quantity, line.unit)})
+                      </span>
+                    </span>
+                    <span className="font-semibold text-slate-900">
+                      {formatCurrency(line.lineTotal)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="space-y-1 text-slate-600">
+                <div className="flex justify-between">
+                  <span>Precio de alimentos</span>
+                  <span>{formatCurrency(latestReceipt.grossSubtotal)}</span>
+                </div>
+                {latestReceipt.productDiscountsTotal + latestReceipt.storeDiscountAmount >
+                  0 && (
+                  <div className="flex justify-between text-emerald-700">
+                    <span>Descuentos</span>
+                    <span>
+                      -
+                      {formatCurrency(
+                        latestReceipt.productDiscountsTotal +
+                          latestReceipt.storeDiscountAmount
+                      )}
+                    </span>
+                  </div>
+                )}
+                <div className="flex justify-between">
+                  <span>IVA</span>
+                  <span>+{formatCurrency(latestReceipt.totalTax)}</span>
+                </div>
+                <div className="flex justify-between border-t border-slate-200 pt-2 text-sm font-semibold text-slate-900">
+                  <span>Total pagado</span>
+                  <span>{formatCurrency(latestReceipt.finalTotal)}</span>
+                </div>
+                <div className="flex justify-between text-slate-600">
+                  <span>Dinero entregado</span>
+                  <span>{formatCurrency(latestReceipt.cashReceived)}</span>
+                </div>
+                <div className="flex justify-between text-sm font-semibold text-emerald-700">
+                  <span>Vuelto recibido</span>
+                  <span>{formatCurrency(latestReceipt.changeDue)}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-6 flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="flex h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+              >
+                <Printer className="h-4 w-4" />
+                Imprimir
+              </button>
+              <button
+                type="button"
+                onClick={() => setLatestReceipt(null)}
+                className="h-11 flex-1 rounded-lg bg-slate-900 px-4 text-sm font-medium text-white hover:bg-slate-800 whitespace-nowrap"
+              >
+                Nueva compra
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

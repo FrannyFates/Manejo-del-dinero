@@ -1,0 +1,8 @@
+{
+  "name": "Mercado Aula",
+  "description": "Simulador educativo interactivo donde los estudiantes alternan roles de vendedor y cliente para registrar alimentos, gestionar inventarios y calcular precios finales de compra.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
