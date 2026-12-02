@@ -74,7 +74,7 @@ export function ChileanCashSelector({
 
       {/* Coins Grid */}
       <div>
-        <p className="mb-2 text-xs font-medium text-slate-500">Monedas (haz clic para sumar)</p>
+        <p className="mb-2 text-xs font-medium text-slate-500">Monedas (toca para sumar)</p>
         <div className="grid grid-cols-5 gap-2">
           {CHILEAN_COINS.map((coin) => (
             <button
@@ -101,7 +101,7 @@ export function ChileanCashSelector({
 
       {/* Banknotes Grid */}
       <div>
-        <p className="mb-2 text-xs font-medium text-slate-500">Billetes (haz clic para sumar)</p>
+        <p className="mb-2 text-xs font-medium text-slate-500">Billetes (toca para sumar)</p>
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
           {CHILEAN_BILLS.map((bill) => (
             <button
@@ -145,7 +145,7 @@ export function ChileanCashSelector({
             htmlFor="cash-received"
             className="text-xs font-medium text-slate-700"
           >
-            Dinero que entregas (CLP)
+            Dinero que entregas ($)
           </label>
           <input
             id="cash-received"
@@ -167,7 +167,7 @@ export function ChileanCashSelector({
             <>
               <span className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-800">
                 <CheckCircle2 className="h-4 w-4 shrink-0" />
-                Vuelto a recibir
+                Vuelto que te deben dar
               </span>
               <span className="font-mono text-lg font-semibold text-emerald-800 tabular-nums">
                 {formatCurrency(difference)}
@@ -177,7 +177,7 @@ export function ChileanCashSelector({
             <>
               <span className="inline-flex items-center gap-1.5 text-sm font-medium text-amber-800">
                 <AlertTriangle className="h-4 w-4 shrink-0" />
-                Falta por agregar
+                Te falta agregar
               </span>
               <span className="font-mono text-lg font-semibold text-amber-800 tabular-nums">
                 {formatCurrency(Math.abs(difference))}

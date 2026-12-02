@@ -54,7 +54,7 @@ function loadInitialState(): PersistedState {
         transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
         roleMode: parsed.roleMode === 'customer' ? 'customer' : 'vendor',
         studentName:
-          typeof parsed.studentName === 'string' ? parsed.studentName : 'Participante 1',
+          typeof parsed.studentName === 'string' ? parsed.studentName : 'Estudiante 1',
         storeDiscountPercent:
           typeof parsed.storeDiscountPercent === 'number'
             ? parsed.storeDiscountPercent
@@ -69,7 +69,7 @@ function loadInitialState(): PersistedState {
     cart: [],
     transactions: [],
     roleMode: 'vendor',
-    studentName: 'Participante 1',
+    studentName: 'Estudiante 1',
     storeDiscountPercent: 0,
   };
 }
@@ -323,7 +323,7 @@ export default function App() {
         <div className="border-b border-amber-200 bg-amber-50">
           <div className="mx-auto flex max-w-[1320px] flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm sm:px-6 lg:px-8">
             <p className="font-medium text-amber-900">
-              ¿Deseas restaurar los alimentos iniciales y limpiar el historial de boletas?
+              ¿Quieres borrar las boletas y volver a los alimentos del inicio?
             </p>
             <div className="flex items-center gap-2">
               <button
@@ -399,12 +399,12 @@ export default function App() {
 
               <h1 className="font-display text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl [text-wrap:balance]">
                 {activeTab === 'practice'
-                  ? 'Ejercicios con monedas y billetes (CLP)'
+                  ? 'Practicamos con monedas y billetes'
                   : activeSection === 'history'
-                    ? 'Registro de compras y boletas'
+                    ? 'Boletas guardadas'
                     : roleMode === 'vendor'
-                      ? 'Tienda · Gestión de inventario y precios (CLP)'
-                      : 'Tienda · Compra y pago con dinero real (CLP)'}
+                      ? 'Tienda · Modo Profesor'
+                      : 'Tienda · Modo Cliente'}
               </h1>
             </div>
 
@@ -442,7 +442,7 @@ export default function App() {
                     }`}
                   >
                     <Store className="h-4 w-4" />
-                    Rol Vendedor
+                    Rol Profesor
                   </button>
                   <button
                     type="button"
@@ -492,13 +492,13 @@ export default function App() {
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div className="max-w-2xl">
                 <p className="text-xs font-medium text-slate-500">
-                  Menú principal · Pesos chilenos (CLP)
+                  Menú principal · Pesos chilenos ($)
                 </p>
                 <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl [text-wrap:balance]">
-                  Elige qué actividad quieres hacer hoy
+                  ¿Qué quieres practicar hoy?
                 </h1>
                 <p className="mt-2 text-base text-slate-600">
-                  Puedes entrar a la tienda para comprar y vender alimentos, o practicar el cálculo contando monedas y billetes chilenos.
+                  Juega a comprar y vender alimentos en la tienda. También puedes practicar con monedas y billetes con ayuda de audio.
                 </p>
               </div>
 
@@ -529,22 +529,22 @@ export default function App() {
                     </div>
                     <div>
                       <p className="text-xs font-medium text-slate-500">
-                        Pestaña 1 · Simulador completo
+                        Pestaña 1 · Jugar en la tienda
                       </p>
                       <h2 className="font-display text-2xl font-semibold text-slate-900">
-                        Iniciar la tienda
+                        Entrar a la tienda
                       </h2>
                     </div>
                   </div>
 
                   <p className="mt-4 text-sm leading-relaxed text-slate-600">
-                    Alterna entre <strong>Vendedor</strong> y <strong>Cliente</strong>. Como cliente crea tu lista de compras, recorre los pasillos, paga con dinero real y pide tu vuelto paso a paso.
+                    Entra como <strong>Profesor</strong> para anotar alimentos y precios. Entra como <strong>Cliente</strong> para comprar, pagar y pedir tu vuelto.
                   </p>
 
                   <div className="mt-5 space-y-2 border-t border-slate-100 pt-4 text-xs text-slate-600">
-                    <p>· Lista de compras guiada y exploración por pasillos</p>
-                    <p>· Pago tocando billetes de $1.000 a $20.000 y monedas de $10 a $500</p>
-                    <p>· Solicitud de vuelto interactiva y lectura en voz alta opcional</p>
+                    <p>· Revisa si tu lista está en la tienda o ve directo a los pasillos.</p>
+                    <p>· Paga tocando billetes y monedas o usando las columnas.</p>
+                    <p>· Toca «Escuchar» para oír cada paso en voz alta.</p>
                   </div>
                 </div>
 
@@ -562,7 +562,7 @@ export default function App() {
                     onClick={() => openStoreTab('vendor')}
                     className="flex h-12 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-50 whitespace-nowrap"
                   >
-                    Entrar como Vendedor
+                    Entrar como Profesor
                   </button>
                 </div>
               </article>
@@ -576,7 +576,7 @@ export default function App() {
                     </div>
                     <div>
                       <p className="text-xs font-medium text-slate-500">
-                        Pestaña 2 · Práctica guiada
+                        Pestaña 2 · Practicar paso a paso
                       </p>
                       <h2 className="font-display text-2xl font-semibold text-slate-900">
                         Ejercicios con dinero
@@ -585,15 +585,15 @@ export default function App() {
                   </div>
 
                   <p className="mt-4 text-sm leading-relaxed text-slate-600">
-                    Comienza comprendiendo el sistema decimal con dinero y practica reunir montos, contar dinero, aplicar el algoritmo pictórico y resolver sumas y restas en tres niveles.
+                    Aprende cuánto vale cada moneda y billete. Practica a tu ritmo cómo armar precios, contar dinero, sumar y restar.
                   </p>
 
                   <div className="mt-5 space-y-2 border-t border-slate-100 pt-4 text-xs text-slate-600">
-                    <p>· Nivel 1 · Sistema decimal: equivalencias de $10, $100, $1.000 y $10.000</p>
-                    <p>· Ejercicio 2 · Reunir un monto pedido tocando monedas y billetes</p>
-                    <p>· Ejercicio 3 · Contar el dinero en pantalla y escribir el total exacto</p>
-                    <p>· Ejercicio 4 · Algoritmo vertical con billetes y monedas (canje y préstamo)</p>
-                    <p>· Ejercicio 5 · Sumas y restas visuales en niveles Fácil, Medio y Avanzado</p>
+                    <p>· 1. Grupos de 10: cambia $10, $100 y $1.000.</p>
+                    <p>· 2. Armar monto: junta el dinero pedido.</p>
+                    <p>· 3. Contar dinero: cuenta cuánto dinero hay.</p>
+                    <p>· 4. Sumar en columnas: ordena por colores y suma o resta.</p>
+                    <p>· 5. Sumas y restas: junta o quita monedas y billetes.</p>
                   </div>
                 </div>
 
@@ -603,7 +603,7 @@ export default function App() {
                     onClick={openPracticeTab}
                     className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 text-sm font-semibold text-white transition-colors hover:bg-slate-800 whitespace-nowrap"
                   >
-                    Comenzar ejercicios con dinero
+                    Empezar a practicar
                     <ArrowRight className="h-4 w-4" />
                   </button>
                 </div>

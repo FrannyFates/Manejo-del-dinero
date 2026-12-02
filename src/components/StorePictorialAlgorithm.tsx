@@ -13,6 +13,7 @@ import {
 import { CHILEAN_BILLS, CHILEAN_COINS, CurrencyOption } from '../data/chileanCurrency';
 import { PurchasedLine } from '../types/store';
 import { formatCurrency } from '../utils/pricing';
+import { PLACE_COLOR_THEMES } from '../utils/placeColors';
 import { isSpeechSupported, speakSpanish } from '../utils/speech';
 
 type PlaceKey = 'tenThousands' | 'thousands' | 'hundreds' | 'tens' | 'units';
@@ -28,35 +29,35 @@ interface PlaceMeta {
 const ALL_PLACES: PlaceMeta[] = [
   {
     key: 'tenThousands',
-    title: 'Decenas de mil',
+    title: 'Decena de mil (DM)',
     shortLabel: '$10.000',
     value: 10000,
     currency: CHILEAN_BILLS[3],
   },
   {
     key: 'thousands',
-    title: 'Miles',
+    title: 'Unidad de mil (UM)',
     shortLabel: '$1.000',
     value: 1000,
     currency: CHILEAN_BILLS[0],
   },
   {
     key: 'hundreds',
-    title: 'Centenas',
+    title: 'Centena (C)',
     shortLabel: '$100',
     value: 100,
     currency: CHILEAN_COINS[3],
   },
   {
     key: 'tens',
-    title: 'Decenas',
+    title: 'Decena (D)',
     shortLabel: '$10',
     value: 10,
     currency: CHILEAN_COINS[0],
   },
   {
     key: 'units',
-    title: 'Unidades',
+    title: 'Unidad (U)',
     shortLabel: '$1',
     value: 1,
   },
@@ -351,7 +352,7 @@ export function StorePictorialAlgorithm({
         setActiveColumn(firstWrong.key);
         setFeedback({
           status: 'hint',
-          message: `Revisa la columna de ${firstWrong.title} (${firstWrong.shortLabel}): arriba hay ${topVal} y debes restar ${botVal}. Pide 1 a la columna de la izquierda para sumar 10 aquí.`,
+          message: `Mira la columna ${firstWrong.title}. Arriba hay ${topVal}. Debes restar ${botVal}. Toca «Pedir 1 prestado».`,
         });
         return;
       }
@@ -364,9 +365,9 @@ export function StorePictorialAlgorithm({
         setActiveColumn(firstWrong.key);
         setFeedback({
           status: 'hint',
-          message: `En ${firstWrong.title} (${firstWrong.shortLabel}) juntas ${
+          message: `En ${firstWrong.title} juntaste ${
             topVal + botVal
-          } piezas. Presiona "Canjear 10 → llevar 1" para pasar 1 a la izquierda y dejar ${expectedD} aquí.`,
+          } piezas. Toca «Juntar 10 → llevar 1». Luego deja ${expectedD} abajo.`,
         });
         return;
       }
@@ -374,18 +375,18 @@ export function StorePictorialAlgorithm({
       setActiveColumn(firstWrong.key);
       setFeedback({
         status: 'hint',
-        message: `Revisa la columna de ${firstWrong.title} (${firstWrong.shortLabel}). Pusiste ${
+        message: `Mira la columna ${firstWrong.title}. Pusiste ${
           resultDigits[firstWrong.key]
-        } y corresponden ${expectedD}.`,
+        }. Deben ir ${expectedD}.`,
       });
       return;
     }
 
     setFeedback({
       status: 'hint',
-      message: `Tu resultado es ${formatCurrency(
+      message: `Tu respuesta es ${formatCurrency(
         learnerTotal
-      )}. Revisa cada columna de derecha a izquierda.`,
+      )}. Revisa las columnas desde la derecha.`,
     });
   };
 
@@ -395,7 +396,7 @@ export function StorePictorialAlgorithm({
       <div className="flex flex-col gap-3 border-b border-blue-200/70 pb-3.5 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-xs font-semibold text-blue-800">
-            Algoritmo pictórico con billetes y monedas
+            Sumar y restar en columnas con dinero
           </p>
           <h3 className="font-display text-lg font-semibold text-slate-900">
             {currentOperation.title}
@@ -548,24 +549,23 @@ export function StorePictorialAlgorithm({
                 ? Math.max(0, displayTopCount - 10)
                 : displayTopCount;
             const resultDigit = resultDigits[place.key];
+            const theme = PLACE_COLOR_THEMES[place.key];
 
             return (
               <div
                 key={place.key}
                 onClick={() => setActiveColumn(place.key)}
-                className={`flex flex-col rounded-xl border p-3 transition-colors ${
-                  isFocused
-                    ? 'border-blue-600 bg-white shadow-xs'
-                    : 'border-slate-200 bg-white/80'
+                className={`flex flex-col overflow-hidden rounded-xl border transition-colors ${
+                  isFocused ? theme.columnFocused : theme.columnBase
                 }`}
               >
                 {/* Header */}
-                <div className="flex items-center justify-between gap-1.5 border-b border-slate-200 pb-2">
+                <div className={`flex items-center justify-between gap-1.5 px-3 py-2.5 ${theme.headerBox}`}>
                   <div>
-                    <p className="font-display text-xs font-semibold text-slate-900">
+                    <p className={`font-display text-xs font-semibold ${theme.headerTitle}`}>
                       {place.title}
                     </p>
-                    <p className="font-mono text-[11px] text-slate-500 tabular-nums">
+                    <p className={`font-mono text-[11px] tabular-nums ${theme.headerSub}`}>
                       {place.shortLabel}
                     </p>
                   </div>
@@ -580,14 +580,15 @@ export function StorePictorialAlgorithm({
                       }
                     />
                   ) : (
-                    <span className="flex h-7 w-7 items-center justify-center rounded-full border border-amber-400 bg-amber-100 font-mono text-[11px] font-bold text-amber-900">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-full border border-blue-200 bg-white font-mono text-[11px] font-bold text-blue-900">
                       $1
                     </span>
                   )}
                 </div>
 
+                <div className="flex flex-1 flex-col p-3">
                 {/* Carry / Borrow Annotation */}
-                <div className="mt-2 flex min-h-[24px] items-center justify-between rounded bg-slate-50 px-2 py-0.5 text-[11px] border border-slate-200/70">
+                <div className="flex min-h-[24px] items-center justify-between rounded bg-white px-2 py-0.5 text-[11px] border border-slate-200/70">
                   {currentOperation.operator === 'add' ? (
                     carriedIntoHere > 0 ? (
                       <span className="font-mono font-semibold text-emerald-700">
@@ -666,20 +667,20 @@ export function StorePictorialAlgorithm({
                   >
                     <ArrowLeftRight className="h-3 w-3 shrink-0" />
                     {canExchangeAdd
-                      ? `Canjear 10 → +1 (${leftPlace.shortLabel})`
-                      : `Pedir 1 de ${leftPlace.shortLabel} (+10)`}
+                      ? `Juntar 10 → llevar 1 (${leftPlace.shortLabel})`
+                      : `Pedir 1 prestado (${leftPlace.shortLabel})`}
                   </button>
                 )}
 
                 <div className="my-2.5 h-0.5 w-full bg-slate-800 rounded-full" />
 
                 {/* Result Row */}
-                <div className="rounded-lg border border-blue-200 bg-blue-50/20 p-2">
+                <div className={`rounded-lg border p-2 ${theme.resultBox}`}>
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-semibold text-blue-800">
+                    <span className={`text-[11px] font-semibold ${theme.resultLabel}`}>
                       Resultado
                     </span>
-                    <span className="font-mono text-xl font-bold text-blue-900 tabular-nums">
+                    <span className={`font-mono text-xl font-bold tabular-nums ${theme.resultDigit}`}>
                       {resultDigit}
                     </span>
                   </div>
@@ -697,7 +698,7 @@ export function StorePictorialAlgorithm({
                     >
                       <Minus className="h-3.5 w-3.5" />
                     </button>
-                    <span className="font-mono text-[11px] font-semibold text-slate-600 tabular-nums">
+                    <span className="font-mono text-[11px] font-semibold text-slate-700 tabular-nums">
                       {showSumHelp ? formatCurrency(resultDigit * place.value) : '$ •'}
                     </span>
                     <button
@@ -708,11 +709,12 @@ export function StorePictorialAlgorithm({
                       }}
                       disabled={resultDigit >= 9}
                       aria-label={`Agregar ${place.title}`}
-                      className="flex h-9 w-10 items-center justify-center rounded-md border border-blue-200 bg-blue-50 text-blue-900 hover:bg-blue-100 disabled:opacity-40"
+                      className={`flex h-9 w-10 items-center justify-center rounded-md border disabled:opacity-40 ${theme.plusButton}`}
                     >
                       <Plus className="h-3.5 w-3.5" />
                     </button>
                   </div>
+                </div>
                 </div>
               </div>
             );
@@ -743,7 +745,7 @@ export function StorePictorialAlgorithm({
           onClick={handleCheck}
           className="h-11 flex-1 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-800 whitespace-nowrap"
         >
-          Comprobar algoritmo
+          Revisar mi respuesta
         </button>
 
         {feedback?.status === 'correct' && currentOperation.hasNextSumStep && (
@@ -790,7 +792,7 @@ function PictorialMiniStack({
           ) : (
             <span
               key={idx}
-              className={`flex h-5 w-5 items-center justify-center rounded-full border border-amber-400 bg-amber-100 font-mono text-[9px] font-bold text-amber-900 ${
+              className={`flex h-5 w-5 items-center justify-center rounded-full border border-blue-300 bg-blue-100 font-mono text-[9px] font-bold text-blue-950 ${
                 muted ? 'opacity-80' : ''
               }`}
             >

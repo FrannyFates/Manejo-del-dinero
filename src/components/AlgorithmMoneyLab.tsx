@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { CHILEAN_BILLS, CHILEAN_COINS, CurrencyOption } from '../data/chileanCurrency';
 import { formatCurrency } from '../utils/pricing';
+import { PLACE_COLOR_THEMES } from '../utils/placeColors';
 import { isSpeechSupported, speakSpanish } from '../utils/speech';
 
 type DifficultyLevel = 1 | 2 | 3;
@@ -29,28 +30,28 @@ interface PlaceMeta {
 const ALL_PLACES: PlaceMeta[] = [
   {
     key: 'tenThousands',
-    title: 'Decenas de mil',
+    title: 'Decena de mil (DM)',
     shortLabel: '$10.000',
     value: 10000,
     currency: CHILEAN_BILLS[3],
   },
   {
     key: 'thousands',
-    title: 'Miles',
+    title: 'Unidad de mil (UM)',
     shortLabel: '$1.000',
     value: 1000,
     currency: CHILEAN_BILLS[0],
   },
   {
     key: 'hundreds',
-    title: 'Centenas',
+    title: 'Centena (C)',
     shortLabel: '$100',
     value: 100,
     currency: CHILEAN_COINS[3],
   },
   {
     key: 'tens',
-    title: 'Decenas',
+    title: 'Decena (D)',
     shortLabel: '$10',
     value: 10,
     currency: CHILEAN_COINS[0],
@@ -360,7 +361,7 @@ export function AlgorithmMoneyLab({
       const symbol = challenge.operator === 'add' ? '+' : '−';
       setFeedback({
         status: 'correct',
-        message: `¡Excelente! Resolviste el algoritmo completo: ${formatCurrency(
+        message: `¡Excelente trabajo! ${formatCurrency(
           challenge.topAmount
         )} ${symbol} ${formatCurrency(challenge.bottomAmount)} = ${formatCurrency(
           challenge.expectedTotal
@@ -387,7 +388,7 @@ export function AlgorithmMoneyLab({
         setActiveColumn(firstWrong.key);
         setFeedback({
           status: 'hint',
-          message: `Revisa la columna de ${firstWrong.title} (${firstWrong.shortLabel}): tienes ${topVal} y debes restar ${botVal}. Usa "Pedir 1" a la columna de la izquierda para sumar 10 aquí.`,
+          message: `Mira la columna ${firstWrong.title}. Arriba hay ${topVal}. Debes restar ${botVal}. Como ${topVal} es menor, toca «Pedir 1 prestado».`,
         });
         return;
       }
@@ -400,9 +401,9 @@ export function AlgorithmMoneyLab({
         setActiveColumn(firstWrong.key);
         setFeedback({
           status: 'hint',
-          message: `En ${firstWrong.title} (${firstWrong.shortLabel}) juntas ${
+          message: `En ${firstWrong.title} juntaste ${
             topVal + botVal
-          } piezas. Presiona "Canjear 10 → llevar 1" para pasar 1 a la izquierda y dejar ${expectedD} aquí.`,
+          } piezas. Son 10 o más. Toca «Juntar 10 y llevar 1». Luego deja ${expectedD} abajo.`,
         });
         return;
       }
@@ -410,18 +411,18 @@ export function AlgorithmMoneyLab({
       setActiveColumn(firstWrong.key);
       setFeedback({
         status: 'hint',
-        message: `Revisa la columna de ${firstWrong.title} (${firstWrong.shortLabel}). Pusiste ${
+        message: `Mira la columna ${firstWrong.title}. Pusiste ${
           resultDigits[firstWrong.key]
-        } y corresponden ${expectedD} piezas en el resultado.`,
+        }. Deben ir ${expectedD} piezas.`,
       });
       return;
     }
 
     setFeedback({
       status: 'hint',
-      message: `Tu resultado marca ${formatCurrency(
+      message: `Tu respuesta es ${formatCurrency(
         learnerTotal
-      )}. Revisa cada columna de derecha a izquierda.`,
+      )}. Revisa cada columna desde la derecha.`,
     });
   };
 
@@ -435,10 +436,10 @@ export function AlgorithmMoneyLab({
       <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-5 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h2 className="font-display text-xl font-semibold text-slate-900">
-            Algoritmo de suma y resta con billetes y monedas
+            Sumar y restar en columnas
           </h2>
           <p className="mt-0.5 text-sm text-slate-600">
-            Resuelve columna por columna, siempre desde la derecha ($10) hacia la izquierda, usando el material pictórico.
+            Empieza por la columna de la derecha ($10). Usa el botón de ayuda si lo necesitas.
           </p>
         </div>
 
@@ -528,7 +529,7 @@ export function AlgorithmMoneyLab({
           <div className="flex items-center gap-2 text-xs font-medium text-slate-600">
             <span>
               Columna activa:{' '}
-              <strong className="text-blue-800">
+              <strong className={PLACE_COLOR_THEMES[activePlaceMeta.key].activeText}>
                 {activePlaceMeta.title} ({activePlaceMeta.shortLabel})
               </strong>
             </span>
@@ -580,24 +581,23 @@ export function AlgorithmMoneyLab({
                   ? Math.max(0, displayTopCount - 10)
                   : displayTopCount;
               const resultDigit = resultDigits[place.key];
+              const theme = PLACE_COLOR_THEMES[place.key];
 
               return (
                 <div
                   key={place.key}
                   onClick={() => setActiveColumn(place.key)}
-                  className={`flex flex-col rounded-xl border p-3.5 transition-colors ${
-                    isFocused
-                      ? 'border-blue-600 bg-blue-50/25'
-                      : 'border-slate-200 bg-slate-50/40'
+                  className={`flex flex-col overflow-hidden rounded-xl border transition-colors ${
+                    isFocused ? theme.columnFocused : theme.columnBase
                   }`}
                 >
                   {/* Column Place Header */}
-                  <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
+                  <div className={`flex items-center justify-between gap-2 px-3.5 py-2.5 ${theme.headerBox}`}>
                     <div>
-                      <p className="font-display text-sm font-semibold text-slate-900">
+                      <p className={`font-display text-sm font-semibold ${theme.headerTitle}`}>
                         {place.title}
                       </p>
-                      <p className="font-mono text-xs text-slate-500 tabular-nums">
+                      <p className={`font-mono text-xs tabular-nums ${theme.headerSub}`}>
                         {place.shortLabel}
                       </p>
                     </div>
@@ -612,8 +612,9 @@ export function AlgorithmMoneyLab({
                     />
                   </div>
 
+                  <div className="flex flex-1 flex-col p-3.5">
                   {/* Reserve / Borrow Annotation Slot */}
-                  <div className="mt-2.5 flex min-h-[28px] items-center justify-between rounded-md bg-white px-2.5 py-1 text-xs border border-slate-200/80">
+                  <div className="flex min-h-[28px] items-center justify-between rounded-md bg-white px-2.5 py-1 text-xs border border-slate-200/80">
                     {challenge.operator === 'add' ? (
                       carriedIntoHere > 0 ? (
                         <span className="font-mono font-semibold text-emerald-700 tabular-nums">
@@ -704,8 +705,8 @@ export function AlgorithmMoneyLab({
                     >
                       <ArrowLeftRight className="h-3.5 w-3.5 shrink-0" />
                       {canExchangeAdd
-                        ? `Canjear 10 → +1 a ${leftPlace.shortLabel}`
-                        : `Pedir 1 de ${leftPlace.shortLabel} (+10 aquí)`}
+                        ? `Juntar 10 y llevar 1 a ${leftPlace.shortLabel}`
+                        : `Pedir 1 prestado a ${leftPlace.shortLabel}`}
                     </button>
                   )}
 
@@ -713,12 +714,12 @@ export function AlgorithmMoneyLab({
                   <div className="my-3 h-0.5 w-full bg-slate-800 rounded-full" />
 
                   {/* ROW 3: Learner Result Digit + Interactive Pictorial Pieces */}
-                  <div className="rounded-lg border border-blue-200 bg-white p-2.5">
+                  <div className={`rounded-lg border p-2.5 ${theme.resultBox}`}>
                     <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-semibold text-blue-800">
+                      <span className={`text-[11px] font-semibold ${theme.resultLabel}`}>
                         Resultado
                       </span>
-                      <span className="font-mono text-2xl font-bold text-blue-900 tabular-nums">
+                      <span className={`font-mono text-2xl font-bold tabular-nums ${theme.resultDigit}`}>
                         {resultDigit}
                       </span>
                     </div>
@@ -738,11 +739,11 @@ export function AlgorithmMoneyLab({
                         }}
                         disabled={resultDigit <= 0}
                         aria-label={`Quitar ${place.title} del resultado`}
-                        className="flex h-10 w-11 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+                        className="flex h-10 w-11 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-800 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         <Minus className="h-4 w-4" />
                       </button>
-                      <span className="font-mono text-xs font-semibold text-slate-600 tabular-nums">
+                      <span className="font-mono text-xs font-semibold text-slate-700 tabular-nums">
                         {showSumHelp
                           ? formatCurrency(resultDigit * place.value)
                           : '$ • •'}
@@ -755,11 +756,12 @@ export function AlgorithmMoneyLab({
                         }}
                         disabled={resultDigit >= 9}
                         aria-label={`Agregar ${place.title} al resultado`}
-                        className="flex h-10 w-11 items-center justify-center rounded-lg border border-blue-200 bg-blue-50 text-blue-900 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-40"
+                        className={`flex h-10 w-11 items-center justify-center rounded-lg border disabled:cursor-not-allowed disabled:opacity-40 ${theme.plusButton}`}
                       >
                         <Plus className="h-4 w-4" />
                       </button>
                     </div>
+                  </div>
                   </div>
                 </div>
               );
@@ -803,7 +805,7 @@ export function AlgorithmMoneyLab({
                 onClick={handleCheck}
                 className="h-12 flex-1 rounded-xl bg-blue-700 px-5 text-sm font-semibold text-white transition-colors hover:bg-blue-800 whitespace-nowrap"
               >
-                Comprobar algoritmo
+                Revisar mi respuesta
               </button>
               <button
                 type="button"

@@ -10,6 +10,7 @@ import {
   Plus,
   RotateCcw,
   Undo2,
+  Volume2,
 } from 'lucide-react';
 import {
   CHILEAN_BILLS,
@@ -18,6 +19,7 @@ import {
   decomposeAmountToItems,
 } from '../data/chileanCurrency';
 import { formatCurrency } from '../utils/pricing';
+import { isSpeechSupported, speakSpanish } from '../utils/speech';
 import { AlgorithmMoneyLab } from './AlgorithmMoneyLab';
 import { DecimalMoneyLab } from './DecimalMoneyLab';
 
@@ -188,6 +190,7 @@ function generateArithmeticChallenge(
 export function MoneyPracticeWorkspace() {
   const [practiceMode, setPracticeMode] = useState<PracticeMode>('decimal');
   const [level, setLevel] = useState<DifficultyLevel>(1);
+  const speechAvailable = isSpeechSupported();
 
   const [correctCount, setCorrectCount] = useState(0);
   const [streakCount, setStreakCount] = useState(0);
@@ -297,7 +300,7 @@ export function MoneyPracticeWorkspace() {
     if (currentAssembledSum === targetAmount) {
       setAssembleResult({
         status: 'correct',
-        message: `¡Excelente! Reuniste exactamente ${formatCurrency(targetAmount)}.`,
+        message: `¡Muy bien! Juntaste exactamente ${formatCurrency(targetAmount)}.`,
       });
       setCorrectCount((prev) => prev + 1);
       setStreakCount((prev) => prev + 1);
@@ -309,7 +312,7 @@ export function MoneyPracticeWorkspace() {
     if (diff > 0) {
       setAssembleResult({
         status: 'hint',
-        message: `Llevas ${formatCurrency(currentAssembledSum)}. Te faltan ${formatCurrency(diff)} para llegar a ${formatCurrency(targetAmount)}.`,
+        message: `Llevas ${formatCurrency(currentAssembledSum)}. Te faltan ${formatCurrency(diff)}.`,
       });
     } else {
       setAssembleResult({
@@ -330,7 +333,7 @@ export function MoneyPracticeWorkspace() {
     if (parsedCountGuess === null) {
       setCountResult({
         status: 'hint',
-        message: 'Escribe o toca los números para ingresar el monto total en pesos.',
+        message: 'Escribe los números para poner cuánto dinero hay.',
       });
       return;
     }
@@ -338,7 +341,7 @@ export function MoneyPracticeWorkspace() {
     if (parsedCountGuess === countChallenge.exactTotal) {
       setCountResult({
         status: 'correct',
-        message: `¡Muy bien! El total exacto es ${formatCurrency(countChallenge.exactTotal)}.`,
+        message: `¡Muy bien! En total hay ${formatCurrency(countChallenge.exactTotal)}.`,
       });
       setCorrectCount((prev) => prev + 1);
       setStreakCount((prev) => prev + 1);
@@ -350,12 +353,12 @@ export function MoneyPracticeWorkspace() {
     if (diff > 0) {
       setCountResult({
         status: 'hint',
-        message: `Ingresaste ${formatCurrency(parsedCountGuess)}. El total es un poco mayor (te faltaron ${formatCurrency(diff)}). Revisa si faltó contar alguna moneda.`,
+        message: `Pusiste ${formatCurrency(parsedCountGuess)}. Falta dinero (${formatCurrency(diff)}). Cuenta otra vez las monedas y billetes.`,
       });
     } else {
       setCountResult({
         status: 'hint',
-        message: `Ingresaste ${formatCurrency(parsedCountGuess)}. El total es un poco menor (sobraron ${formatCurrency(Math.abs(diff))}). Intenta sumar primero los billetes y luego las monedas.`,
+        message: `Pusiste ${formatCurrency(parsedCountGuess)}. Sobra dinero (${formatCurrency(Math.abs(diff))}). Cuenta primero los billetes y después las monedas.`,
       });
     }
   };
@@ -371,7 +374,7 @@ export function MoneyPracticeWorkspace() {
     if (parsedArithmeticGuess === null) {
       setArithmeticResult({
         status: 'hint',
-        message: 'Escribe o toca los números para ingresar el resultado en pesos.',
+        message: 'Escribe los números para poner tu respuesta.',
       });
       return;
     }
@@ -380,7 +383,7 @@ export function MoneyPracticeWorkspace() {
       const symbol = arithmeticChallenge.operator === 'add' ? '+' : '−';
       setArithmeticResult({
         status: 'correct',
-        message: `¡Correcto! ${formatCurrency(arithmeticChallenge.leftAmount)} ${symbol} ${formatCurrency(arithmeticChallenge.rightAmount)} = ${formatCurrency(arithmeticChallenge.expectedResult)}.`,
+        message: `¡Muy bien! ${formatCurrency(arithmeticChallenge.leftAmount)} ${symbol} ${formatCurrency(arithmeticChallenge.rightAmount)} = ${formatCurrency(arithmeticChallenge.expectedResult)}.`,
       });
       setCorrectCount((prev) => prev + 1);
       setStreakCount((prev) => prev + 1);
@@ -388,12 +391,13 @@ export function MoneyPracticeWorkspace() {
     }
 
     setStreakCount(0);
-    const diff = arithmeticChallenge.expectedResult - parsedArithmeticGuess;
     const opWord =
-      arithmeticChallenge.operator === 'add' ? 'sumar ambos grupos' : 'restar el segundo grupo al primero';
+      arithmeticChallenge.operator === 'add'
+        ? 'juntar los dos grupos'
+        : 'quitar el segundo grupo al primero';
     setArithmeticResult({
       status: 'hint',
-      message: `Ingresaste ${formatCurrency(parsedArithmeticGuess)}. Recuerda ${opWord} (diferencia de ${formatCurrency(Math.abs(diff))}). Puedes activar "Ver ayuda" si necesitas revisar cada grupo.`,
+      message: `Pusiste ${formatCurrency(parsedArithmeticGuess)}. Recuerda ${opWord}. Toca «Ver ayuda» si quieres ver los números.`,
     });
   };
 
@@ -426,7 +430,7 @@ export function MoneyPracticeWorkspace() {
                   : 'text-slate-700 hover:text-slate-900'
               }`}
             >
-              1. Sistema decimal
+              1. Grupos de 10
             </button>
             <button
               type="button"
@@ -437,7 +441,7 @@ export function MoneyPracticeWorkspace() {
                   : 'text-slate-700 hover:text-slate-900'
               }`}
             >
-              2. Reunir monto
+              2. Armar monto
             </button>
             <button
               type="button"
@@ -459,7 +463,7 @@ export function MoneyPracticeWorkspace() {
                   : 'text-slate-700 hover:text-slate-900'
               }`}
             >
-              4. Algoritmo pictórico
+              4. Sumar en columnas
             </button>
             <button
               type="button"
@@ -529,9 +533,25 @@ export function MoneyPracticeWorkspace() {
           {/* Left: Target Prompt + Assembled Tray */}
           <section className="space-y-5 rounded-xl border border-slate-200 bg-white p-6 lg:col-span-5">
             <div className="border-b border-slate-200 pb-5">
-              <p className="text-sm font-medium text-slate-600">
-                Reúne exactamente este monto:
-              </p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-medium text-slate-600">
+                  Junta esta cantidad de dinero:
+                </p>
+                {speechAvailable && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      speakSpanish(
+                        `Junta ${formatCurrency(targetAmount)}. Toca las monedas y billetes de la derecha.`
+                      )
+                    }
+                    className="flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                  >
+                    <Volume2 className="h-3.5 w-3.5 text-blue-700" />
+                    Escuchar
+                  </button>
+                )}
+              </div>
               <p className="mt-2 font-mono text-4xl font-bold tracking-tight text-slate-900 tabular-nums sm:text-5xl">
                 {formatCurrency(targetAmount)}
               </p>
@@ -540,7 +560,7 @@ export function MoneyPracticeWorkspace() {
             {/* Running Total Toggle + Value */}
             <div className="flex items-center justify-between rounded-lg bg-slate-50 px-4 py-3">
               <div>
-                <p className="text-xs font-medium text-slate-500">Dinero que llevas sumado</p>
+                <p className="text-xs font-medium text-slate-500">Dinero que llevas</p>
                 <p className="mt-0.5 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
                   {showRunningTotal ? formatCurrency(currentAssembledSum) : '$ • • •'}
                 </p>
@@ -599,7 +619,7 @@ export function MoneyPracticeWorkspace() {
 
               {selectedItems.length === 0 ? (
                 <div className="mt-3 rounded-lg border border-dashed border-slate-200 py-8 text-center text-xs text-slate-500">
-                  Toca las monedas o billetes de la derecha para ir sumando.
+                  Toca las monedas y billetes de la derecha.
                 </div>
               ) : (
                 <div className="mt-3 flex flex-wrap gap-2">
@@ -665,14 +685,14 @@ export function MoneyPracticeWorkspace() {
                     onClick={handleCheckAssemble}
                     className="h-12 flex-1 rounded-lg bg-blue-700 px-5 text-sm font-semibold text-white transition-colors hover:bg-blue-800 whitespace-nowrap"
                   >
-                    Comprobar mi respuesta
+                    Revisar mi respuesta
                   </button>
                   <button
                     type="button"
                     onClick={() => startNextAssemble()}
                     className="h-12 rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
                   >
-                    Otro monto
+                    Otro número
                   </button>
                 </>
               )}
@@ -683,10 +703,10 @@ export function MoneyPracticeWorkspace() {
           <section className="space-y-6 rounded-xl border border-slate-200 bg-white p-6 lg:col-span-7">
             <div>
               <h2 className="font-display text-xl font-semibold text-slate-900">
-                Haz clic sobre cada moneda o billete para sumar
+                Toca las monedas y billetes para sumar
               </h2>
               <p className="mt-0.5 text-sm text-slate-600">
-                Puedes tocar el mismo valor varias veces si lo necesitas.
+                Puedes tocar el mismo dinero varias veces.
               </p>
             </div>
 
@@ -755,20 +775,36 @@ export function MoneyPracticeWorkspace() {
             <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
               <div>
                 <h2 className="font-display text-xl font-semibold text-slate-900">
-                  ¿Cuánto dinero hay aquí en total?
+                  ¿Cuánto dinero hay aquí?
                 </h2>
                 <p className="mt-0.5 text-sm text-slate-600">
-                  Cuenta los billetes y monedas y escribe el monto exacto en pesos chilenos (CLP).
+                  Cuenta los billetes y monedas. Luego escribe el total.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowStepHint((prev) => !prev)}
-                className="flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
-              >
-                <HelpCircle className="h-4 w-4" />
-                {showStepHint ? 'Ocultar ayuda' : 'Ver ayuda'}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                {speechAvailable && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      speakSpanish(
+                        'Cuenta los billetes y monedas. Luego escribe cuánto dinero hay en total.'
+                      )
+                    }
+                    className="flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                  >
+                    <Volume2 className="h-4 w-4 text-blue-700" />
+                    Escuchar
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowStepHint((prev) => !prev)}
+                  className="flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                >
+                  <HelpCircle className="h-4 w-4" />
+                  {showStepHint ? 'Ocultar ayuda' : 'Ver ayuda'}
+                </button>
+              </div>
             </div>
 
             {billsInChallenge.length > 0 && (
@@ -859,10 +895,10 @@ export function MoneyPracticeWorkspace() {
                 htmlFor="count-answer-input"
                 className="block font-display text-lg font-semibold text-slate-900"
               >
-                Escribe el monto exacto (CLP)
+                Escribe cuánto dinero hay ($)
               </label>
               <p className="mt-0.5 text-xs text-slate-500">
-                Puedes escribir con tu teclado o tocar los números de abajo.
+                Usa tu teclado o toca los números de abajo.
               </p>
 
               <div className="mt-3 flex items-center rounded-xl border border-slate-300 bg-slate-50 px-4 h-14 focus-within:border-blue-700 focus-within:bg-white">
@@ -939,7 +975,7 @@ export function MoneyPracticeWorkspace() {
                     onClick={handleCheckCount}
                     className="h-12 flex-1 rounded-lg bg-blue-700 px-5 text-sm font-semibold text-white transition-colors hover:bg-blue-800 whitespace-nowrap"
                   >
-                    Comprobar monto
+                    Revisar mi respuesta
                   </button>
                   <button
                     type="button"
@@ -964,17 +1000,42 @@ export function MoneyPracticeWorkspace() {
               <div>
                 <h2 className="font-display text-xl font-semibold text-slate-900">
                   {arithmeticChallenge.operator === 'add'
-                    ? 'Suma estos dos grupos de dinero'
-                    : 'Resta el segundo dinero al primer grupo'}
+                    ? 'Suma estos dos grupos'
+                    : 'Resta el segundo grupo al primero'}
                 </h2>
                 <p className="mt-0.5 text-sm text-slate-600">
                   {arithmeticChallenge.operator === 'add'
-                    ? 'Si tienes el primer dinero y te agregan el segundo, ¿cuánto tienes en total?'
-                    : 'Si tienes el primer dinero y gastas o pagas el segundo, ¿cuánto dinero te queda?'}
+                    ? 'Junta el primer grupo con el segundo. ¿Cuánto dinero tienes en total?'
+                    : 'Tienes el primer dinero. Pagas el segundo dinero. ¿Cuánto te queda?'}
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
+                {speechAvailable && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      speakSpanish(
+                        arithmeticChallenge.operator === 'add'
+                          ? `Tienes ${formatCurrency(
+                              arithmeticChallenge.leftAmount
+                            )}. Te dan ${formatCurrency(
+                              arithmeticChallenge.rightAmount
+                            )}. ¿Cuánto dinero tienes en total?`
+                          : `Tienes ${formatCurrency(
+                              arithmeticChallenge.leftAmount
+                            )}. Pagas ${formatCurrency(
+                              arithmeticChallenge.rightAmount
+                            )}. ¿Cuánto dinero te queda?`
+                      )
+                    }
+                    className="flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                  >
+                    <Volume2 className="h-4 w-4 text-blue-700" />
+                    Escuchar
+                  </button>
+                )}
+
                 <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1">
                   {(
                     [
@@ -1088,11 +1149,11 @@ export function MoneyPracticeWorkspace() {
                 className="block font-display text-lg font-semibold text-slate-900"
               >
                 {arithmeticChallenge.operator === 'add'
-                  ? 'Escribe el total de la suma (CLP)'
-                  : 'Escribe cuánto dinero queda (CLP)'}
+                  ? 'Escribe cuánto suma en total ($)'
+                  : 'Escribe cuánto dinero queda ($)'}
               </label>
               <p className="mt-0.5 text-xs text-slate-500">
-                Escribe con tu teclado o toca los números de abajo.
+                Usa tu teclado o toca los números de abajo.
               </p>
 
               <div className="mt-3 flex items-center rounded-xl border border-slate-300 bg-slate-50 px-4 h-14 focus-within:border-blue-700 focus-within:bg-white">
@@ -1169,7 +1230,7 @@ export function MoneyPracticeWorkspace() {
                     onClick={handleCheckArithmetic}
                     className="h-12 flex-1 rounded-lg bg-blue-700 px-5 text-sm font-semibold text-white transition-colors hover:bg-blue-800 whitespace-nowrap"
                   >
-                    Comprobar resultado
+                    Revisar mi respuesta
                   </button>
                   <button
                     type="button"

@@ -19,7 +19,7 @@ export const FOOD_UNITS: { value: FoodUnit; label: string; step: number }[] = [
 
 export const TAX_PRESETS: { rate: number; label: string }[] = [
   { rate: 0, label: '0% (Sin IVA)' },
-  { rate: 19, label: '19% (IVA Chile)' },
+  { rate: 19, label: '19% (IVA · impuesto)' },
 ];
 
 export const INITIAL_FOODS: FoodItem[] = [

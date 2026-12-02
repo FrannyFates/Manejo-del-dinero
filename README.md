@@ -5,7 +5,7 @@ Aplicación educativa interactiva en pesos chilenos (CLP), diseñada con princip
 ## Funcionalidades principales
 
 ### 1. Menú principal y Pestaña 1 · Tienda
-- **Rol Vendedor:** Registro y edición de alimentos (con opción de **adjuntar imagen** desde el equipo o celular), precios en CLP, descuentos, IVA, fecha de vencimiento y control visual de existencias y alertas de reposición.
+- **Rol Profesor:** Registro y edición de alimentos (con opción de **adjuntar imagen** desde el equipo o celular), precios en CLP, descuentos, IVA, fecha de vencimiento y control visual de productos y alertas de reposición.
 - **Rol Cliente (4 pasos guiados con lectura en voz alta en español):**
   1. **Lista de compras:** Selección visual de alimentos o lista personalizada.
   2. **Pasillos y productos:** Navegación por categorías (Frutas y Verduras, Bebidas, Dulces y Chocolates, Lácteos, Panadería, Granos y Despensa) con síntesis de voz en pesos chilenos.

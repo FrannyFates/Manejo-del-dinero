@@ -48,6 +48,7 @@ import { FoodVisual } from './FoodVisual';
 import { StorePictorialAlgorithm } from './StorePictorialAlgorithm';
 
 type CustomerStep = 'list' | 'aisles' | 'payment' | 'change';
+type ListEntryMode = 'ask' | 'enter';
 
 interface ShoppingListItem {
   id: string;
@@ -56,6 +57,36 @@ interface ShoppingListItem {
   targetQuantity: number;
   unitLabel: string;
   category?: FoodCategory;
+}
+
+function normalizeSearchText(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+}
+
+function findMatchingStoreFood(
+  entry: ShoppingListItem,
+  foods: FoodItem[]
+): FoodItem | undefined {
+  if (entry.foodId) {
+    return foods.find((f) => f.id === entry.foodId);
+  }
+  const needle = normalizeSearchText(entry.name);
+  if (needle.length < 2) return undefined;
+
+  return (
+    foods.find((f) => normalizeSearchText(f.name) === needle) ??
+    foods.find((f) => normalizeSearchText(f.name).includes(needle)) ??
+    foods.find((f) => {
+      const words = needle.split(/\s+/).filter((w) => w.length >= 3);
+      if (words.length === 0) return false;
+      const hay = normalizeSearchText(f.name);
+      return words.some((w) => hay.includes(w));
+    })
+  );
 }
 
 interface CustomerWorkspaceProps {
@@ -84,6 +115,7 @@ export function CustomerWorkspace({
   onCompletePurchase,
 }: CustomerWorkspaceProps) {
   const [step, setStep] = useState<CustomerStep>('list');
+  const [listEntryMode, setListEntryMode] = useState<ListEntryMode>('ask');
 
   // Step 1: Shopping list state
   const [shoppingList, setShoppingList] = useState<ShoppingListItem[]>([]);
@@ -172,6 +204,40 @@ export function CustomerWorkspace({
     return Array.from(options).sort((a, b) => a - b);
   }, [expectedChange]);
 
+  const listAvailabilitySummary = useMemo(() => {
+    let availableCount = 0;
+    let partialCount = 0;
+    let missingCount = 0;
+
+    const details = shoppingList.map((entry) => {
+      const matched = findMatchingStoreFood(entry, foods);
+      if (!matched || matched.stock <= 0) {
+        missingCount += 1;
+        return {
+          entry,
+          matched,
+          status: matched ? ('out' as const) : ('not-found' as const),
+        };
+      }
+      if (matched.stock < entry.targetQuantity) {
+        partialCount += 1;
+        return {
+          entry,
+          matched,
+          status: 'partial' as const,
+        };
+      }
+      availableCount += 1;
+      return {
+        entry,
+        matched,
+        status: 'ok' as const,
+      };
+    });
+
+    return { details, availableCount, partialCount, missingCount };
+  }, [shoppingList, foods]);
+
   // Shopping list handlers
   const handleToggleFoodInList = (food: FoodItem) => {
     const unitStep = getUnitStep(food.unit);
@@ -215,13 +281,19 @@ export function CustomerWorkspace({
     const trimmed = customItemName.trim();
     if (!trimmed) return;
     const qty = Math.max(1, parseFloat(customItemQty) || 1);
+    const matched = findMatchingStoreFood(
+      { id: '', name: trimmed, targetQuantity: qty, unitLabel: '' },
+      foods
+    );
     setShoppingList((prev) => [
       ...prev,
       {
         id: `custom-${Date.now()}`,
+        foodId: matched?.id,
         name: trimmed,
         targetQuantity: qty,
-        unitLabel: qty === 1 ? 'unidad' : 'unidades',
+        unitLabel: matched ? matched.unit : qty === 1 ? 'unidad' : 'unidades',
+        category: matched?.category,
       },
     ]);
     setCustomItemName('');
@@ -297,6 +369,7 @@ export function CustomerWorkspace({
       setShowChangeHelp(false);
       setShowChangeAlgorithm(false);
       setShoppingList([]);
+      setListEntryMode('ask');
       setStep('list');
     }
   };
@@ -326,32 +399,35 @@ export function CustomerWorkspace({
     setSelectedChangeGuess(guess);
     if (guess === expectedChange) {
       setChangeFeedback(
-        `¡Correcto! Tu vuelto es ${formatCurrency(expectedChange)}. Ahora puedes solicitarlo.`
+        `¡Muy bien! Tu vuelto es ${formatCurrency(expectedChange)}. Toca el botón verde para terminar.`
       );
     } else {
       setChangeFeedback(
-        `Elegiste ${formatCurrency(guess)}. Recuerda restar: ${formatCurrency(cashValue)} menos ${formatCurrency(breakdown.finalTotal)}.`
+        `Elegiste ${formatCurrency(guess)}. Resta ${formatCurrency(cashValue)} menos ${formatCurrency(breakdown.finalTotal)}.`
       );
     }
   };
 
   const stepAudioInstruction = useMemo(() => {
     if (step === 'list') {
-      return 'Paso 1: Crea tu lista de compras eligiendo los alimentos que necesitas llevar, o pasa directo a los pasillos.';
+      if (listEntryMode === 'ask') {
+        return 'Paso 1. ¿Tienes una lista para comprar? Elige sí para anotar tu lista y ver si hay en la tienda. Elige no para ir directo a los pasillos.';
+      }
+      return 'Paso 1. Escribe o toca los alimentos de tu lista. Así revisas si están en la tienda.';
     }
     if (step === 'aisles') {
-      return `Paso 2: Explora los pasillos de la tienda y agrega las cantidades de cada alimento. Llevas ${formatCurrency(breakdown.finalTotal)} en tu canasta.`;
+      return `Paso 2. Busca alimentos en los pasillos. Toca Agregar para ponerlos en tu canasta. Llevas ${formatCurrency(breakdown.finalTotal)}.`;
     }
     if (step === 'payment') {
-      return `Paso 3: El total a pagar es ${formatCurrency(breakdown.finalTotal)}. Toca las monedas y billetes chilenos para entregar tu pago.`;
+      return `Paso 3. Tienes que pagar ${formatCurrency(breakdown.finalTotal)}. Toca las monedas y billetes hasta juntar ese dinero.`;
     }
-    return `Paso 4: Pagaste con ${formatCurrency(cashValue)} por una compra de ${formatCurrency(breakdown.finalTotal)}. Calcula y solicita tu vuelto.`;
-  }, [step, breakdown.finalTotal, cashValue]);
+    return `Paso 4. Pagaste con ${formatCurrency(cashValue)}. Tu compra cuesta ${formatCurrency(breakdown.finalTotal)}. Elige cuánto vuelto te deben dar.`;
+  }, [step, listEntryMode, breakdown.finalTotal, cashValue]);
 
   const stepItems = [
-    { id: 'list' as const, num: 1, label: 'Lista de compras', Icon: ClipboardList },
-    { id: 'aisles' as const, num: 2, label: 'Pasillos y productos', Icon: Store },
-    { id: 'payment' as const, num: 3, label: 'Entregar dinero', Icon: ShoppingBag },
+    { id: 'list' as const, num: 1, label: '¿Tienes lista?', Icon: ClipboardList },
+    { id: 'aisles' as const, num: 2, label: 'Pasillos', Icon: Store },
+    { id: 'payment' as const, num: 3, label: 'Pagar', Icon: ShoppingBag },
     { id: 'change' as const, num: 4, label: 'Pedir vuelto', Icon: Coins },
   ];
 
@@ -412,18 +488,110 @@ export function CustomerWorkspace({
         </div>
       </div>
 
-      {/* STEP 1: CREAR LISTA DE COMPRAS */}
-      {step === 'list' && (
+      {/* STEP 1: PREGUNTAR SI TIENE LISTA O PASAR DIRECTO A LOS PASILLOS */}
+      {step === 'list' && listEntryMode === 'ask' && (
+        <div className="mx-auto max-w-4xl space-y-6 rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
+          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-5">
+            <div>
+              <p className="text-xs font-semibold text-blue-700">
+                Paso 1 · Antes de comprar
+              </p>
+              <h2 className="mt-1 font-display text-2xl font-semibold text-slate-900 sm:text-3xl">
+                ¿Tienes una lista para comprar?
+              </h2>
+              <p className="mt-1.5 text-sm text-slate-600">
+                Elige una opción.
+              </p>
+            </div>
+
+            {speechAvailable && (
+              <button
+                type="button"
+                onClick={() =>
+                  speakSpanish(
+                    '¿Tienes una lista para comprar? Elige sí para anotar tu lista y ver si hay en la tienda. Elige no para ir directo a los pasillos.'
+                  )
+                }
+                className="flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0"
+              >
+                <Volume2 className="h-4 w-4 text-blue-700" />
+                Escuchar pregunta
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+            {/* Option 1: Yes, enter list and check store availability */}
+            <div className="flex flex-col justify-between rounded-xl border border-blue-200 bg-blue-50/35 p-6">
+              <div>
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-100 text-blue-800">
+                  <ClipboardList className="h-6 w-6" />
+                </div>
+                <h3 className="mt-4 font-display text-xl font-semibold text-slate-900">
+                  Sí, tengo una lista
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                  Anota tus alimentos. Te mostramos si están en la tienda.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setListEntryMode('enter')}
+                className="mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 text-sm font-semibold text-white transition-colors hover:bg-blue-800 whitespace-nowrap"
+              >
+                Anotar y revisar mi lista
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Option 2: No, go straight to aisles */}
+            <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/60 p-6">
+              <div>
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-100 text-emerald-800">
+                  <Store className="h-6 w-6" />
+                </div>
+                <h3 className="mt-4 font-display text-xl font-semibold text-slate-900">
+                  No, ir directo a los pasillos
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                  Mira los pasillos de la tienda. Elige lo que quieras comprar.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setStep('aisles')}
+                className="mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 text-sm font-semibold text-white transition-colors hover:bg-slate-800 whitespace-nowrap"
+              >
+                Ir directo a los pasillos
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* STEP 1B: ANOTAR LISTA Y COMPROBAR SI ESTÁN LOS PRODUCTOS */}
+      {step === 'list' && listEntryMode === 'enter' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-          {/* Left: Diverse Ways to Build Shopping List */}
+          {/* Left: Enter list items + quick tap store foods */}
           <section className="space-y-5 rounded-xl border border-slate-200 bg-white p-5 sm:p-6 lg:col-span-7">
             <div className="flex flex-col gap-3 border-b border-slate-200 pb-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
+                <button
+                  type="button"
+                  onClick={() => setListEntryMode('ask')}
+                  className="mb-1.5 inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:underline"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  Volver a la pregunta
+                </button>
                 <h2 className="font-display text-xl font-semibold text-slate-900">
-                  Paso 1 · Arma tu lista de compras
+                  Anota tu lista
                 </h2>
                 <p className="mt-0.5 text-sm text-slate-600">
-                  Elige los alimentos que vas a buscar en los pasillos o escribe los tuyos.
+                  Escribe un alimento para ver si hay en la tienda. También puedes tocar los alimentos de abajo.
                 </p>
               </div>
               <button
@@ -431,73 +599,32 @@ export function CustomerWorkspace({
                 onClick={handleLoadSuggestedList}
                 className="h-10 rounded-lg border border-slate-200 bg-slate-50 px-3.5 text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-100 whitespace-nowrap shrink-0"
               >
-                Usar lista de ejemplo
+                Lista de ejemplo
               </button>
             </div>
 
-            {/* Option A: Tap available store foods */}
-            <div>
-              <p className="mb-3 text-xs font-semibold text-slate-600">
-                Toca un alimento de la tienda para anotarlo en tu lista:
-              </p>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {foods
-                  .filter((f) => f.stock > 0)
-                  .map((food) => {
-                    const inList = listByFoodId.get(food.id);
-                    const { finalUnitPrice } = calculateUnitFinalPrice(food);
-                    return (
-                      <button
-                        key={food.id}
-                        type="button"
-                        onClick={() => handleToggleFoodInList(food)}
-                        className={`flex items-center gap-3 rounded-xl border p-3 text-left transition-colors ${
-                          inList
-                            ? 'border-blue-600 bg-blue-50/50'
-                            : 'border-slate-200 bg-white hover:bg-slate-50'
-                        }`}
-                      >
-                        <FoodVisual
-                          name={food.name}
-                          category={food.category}
-                          imageUrl={food.imageUrl}
-                          compact
-                          className="h-12 w-12 shrink-0 rounded-lg border border-slate-200"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-semibold text-slate-900">
-                            {food.name}
-                          </p>
-                          <p className="mt-0.5 font-mono text-xs text-slate-600 tabular-nums">
-                            {formatCurrency(finalUnitPrice)} / {food.unit}
-                          </p>
-                        </div>
-                        <span className="font-mono text-xs font-semibold text-blue-700 shrink-0">
-                          {inList
-                            ? `${formatQuantity(inList.targetQuantity, food.unit)}`
-                            : '+ Anotar'}
-                        </span>
-                      </button>
-                    );
-                  })}
-              </div>
-            </div>
-
-            {/* Option B: Write a custom reminder */}
+            {/* Option A: Write item from student's list to check store availability */}
             <form
               onSubmit={handleAddCustomListItem}
-              className="border-t border-slate-200 pt-5"
+              className="rounded-xl border border-blue-200 bg-blue-50/40 p-4"
             >
-              <p className="mb-2.5 text-xs font-semibold text-slate-600">
-                O escribe otro alimento que quieras recordar:
+              <label
+                htmlFor="custom-list-item"
+                className="block text-sm font-semibold text-slate-900"
+              >
+                Escribe un alimento de tu lista:
+              </label>
+              <p className="mt-0.5 text-xs text-slate-600">
+                Toca «Agregar y revisar» para ver si está en la tienda.
               </p>
-              <div className="flex flex-col gap-2.5 sm:flex-row">
+              <div className="mt-3 flex flex-col gap-2.5 sm:flex-row">
                 <input
+                  id="custom-list-item"
                   type="text"
                   value={customItemName}
                   onChange={(e) => setCustomItemName(e.target.value)}
-                  placeholder="Ej. Agua mineral o fruta"
-                  className="h-11 flex-1 rounded-lg border border-slate-200 px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-700 focus:outline-none"
+                  placeholder="Ej. Manzana, leche, pan, bebida..."
+                  className="h-11 flex-1 rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-700 focus:outline-none"
                 />
                 <input
                   type="number"
@@ -505,25 +632,75 @@ export function CustomerWorkspace({
                   step="1"
                   value={customItemQty}
                   onChange={(e) => setCustomItemQty(e.target.value)}
-                  aria-label="Cantidad deseada"
-                  className="h-11 w-24 rounded-lg border border-slate-200 px-3 text-center font-mono text-sm text-slate-900 tabular-nums focus:border-blue-700 focus:outline-none"
+                  aria-label="Cuánto quieres"
+                  className="h-11 w-24 rounded-lg border border-slate-300 bg-white px-3 text-center font-mono text-sm text-slate-900 tabular-nums focus:border-blue-700 focus:outline-none"
                 />
                 <button
                   type="submit"
-                  className="h-11 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                  className="h-11 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-800 whitespace-nowrap shrink-0"
                 >
-                  Anotar
+                  Agregar y revisar
                 </button>
               </div>
             </form>
+
+            {/* Option B: Tap store foods directly */}
+            <div>
+              <p className="mb-3 text-xs font-semibold text-slate-600">
+                O toca alimentos de la tienda para sumarlos a tu lista:
+              </p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {foods.map((food) => {
+                  const inList = listByFoodId.get(food.id);
+                  const { finalUnitPrice } = calculateUnitFinalPrice(food);
+                  const isOut = food.stock <= 0;
+                  return (
+                    <button
+                      key={food.id}
+                      type="button"
+                      onClick={() => handleToggleFoodInList(food)}
+                      className={`flex items-center gap-3 rounded-xl border p-3 text-left transition-colors ${
+                        inList
+                          ? 'border-blue-600 bg-blue-50/50'
+                          : isOut
+                            ? 'border-slate-200 bg-slate-50/70 hover:bg-slate-100/70'
+                            : 'border-slate-200 bg-white hover:bg-slate-50'
+                      }`}
+                    >
+                      <FoodVisual
+                        name={food.name}
+                        category={food.category}
+                        imageUrl={food.imageUrl}
+                        compact
+                        className="h-12 w-12 shrink-0 rounded-lg border border-slate-200"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold text-slate-900">
+                          {food.name}
+                        </p>
+                        <p className="mt-0.5 font-mono text-xs text-slate-600 tabular-nums">
+                          {formatCurrency(finalUnitPrice)} / {food.unit}
+                          {isOut ? ' · Se acabó' : ''}
+                        </p>
+                      </div>
+                      <span className="font-mono text-xs font-semibold text-blue-700 shrink-0">
+                        {inList
+                          ? `${formatQuantity(inList.targetQuantity, food.unit)}`
+                          : '+ Anotar'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </section>
 
-          {/* Right: Current Shopping List Summary */}
+          {/* Right: Shopping List + Automatic Store Availability Check */}
           <aside className="space-y-5 rounded-xl border border-slate-200 bg-white p-5 sm:p-6 lg:col-span-5 lg:sticky lg:top-6">
             <div className="flex items-center justify-between border-b border-slate-200 pb-4">
               <div>
                 <h3 className="font-display text-lg font-semibold text-slate-900">
-                  Tu lista para hoy
+                  Revisión de tu lista
                 </h3>
                 <p className="text-xs text-slate-500">
                   {shoppingList.length}{' '}
@@ -541,37 +718,99 @@ export function CustomerWorkspace({
               )}
             </div>
 
+            {shoppingList.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs">
+                <p className="font-medium text-slate-800">
+                  Disponibles:{' '}
+                  <strong className="text-emerald-700">
+                    {listAvailabilitySummary.availableCount} de {shoppingList.length}
+                  </strong>
+                  {listAvailabilitySummary.missingCount > 0 && (
+                    <span className="text-amber-800">
+                      {' '}
+                      ({listAvailabilitySummary.missingCount} no hay)
+                    </span>
+                  )}
+                </p>
+                {speechAvailable && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const summaryText = listAvailabilitySummary.details
+                        .map((item) => {
+                          if (item.status === 'ok') return `${item.entry.name}: sí hay en la tienda.`;
+                          if (item.status === 'partial')
+                            return `${item.entry.name}: queda poco en la tienda.`;
+                          if (item.status === 'out')
+                            return `${item.entry.name}: se acabó en la tienda.`;
+                          return `${item.entry.name}: no está en esta tienda.`;
+                        })
+                        .join(' ');
+                      speakSpanish(summaryText);
+                    }}
+                    className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:underline whitespace-nowrap"
+                  >
+                    <Volume2 className="h-3.5 w-3.5" />
+                    Escuchar revisión
+                  </button>
+                )}
+              </div>
+            )}
+
             {shoppingList.length === 0 ? (
               <div className="rounded-lg border border-dashed border-slate-200 py-10 text-center px-4">
                 <p className="text-sm font-medium text-slate-700">
                   Tu lista está vacía
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
-                  Toca los alimentos de la izquierda para armar tu lista, o pasa directo a explorar los pasillos.
+                  Escribe o toca un alimento a la izquierda. Así ves si hay en la tienda.
                 </p>
               </div>
             ) : (
               <ul className="divide-y divide-slate-100">
-                {shoppingList.map((entry) => {
+                {listAvailabilitySummary.details.map(({ entry, matched, status }) => {
                   const stepDelta = entry.unitLabel === 'kg' ? 0.5 : 1;
                   return (
                     <li
                       key={entry.id}
-                      className="flex items-center justify-between gap-3 py-3"
+                      className="flex items-start justify-between gap-3 py-3"
                     >
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium text-slate-900">
                           {entry.name}
                         </p>
                         <p className="text-xs text-slate-500">
-                          Cantidad deseada:{' '}
+                          Quieres:{' '}
                           <span className="font-mono font-medium text-slate-700">
                             {entry.targetQuantity} {entry.unitLabel}
                           </span>
                         </p>
+                        <p className="mt-1 flex items-center gap-1 text-xs font-medium">
+                          {status === 'ok' && matched ? (
+                            <span className="inline-flex items-center gap-1 text-emerald-700">
+                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                              Sí hay ({formatQuantity(matched.stock, matched.unit)} · {matched.category})
+                            </span>
+                          ) : status === 'partial' && matched ? (
+                            <span className="inline-flex items-center gap-1 text-amber-700">
+                              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                              Quedan solo {formatQuantity(matched.stock, matched.unit)}
+                            </span>
+                          ) : status === 'out' ? (
+                            <span className="inline-flex items-center gap-1 text-red-700">
+                              <XCircle className="h-3.5 w-3.5 shrink-0" />
+                              Se acabó en la tienda
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-slate-600">
+                              <XCircle className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                              No está en esta tienda
+                            </span>
+                          )}
+                        </p>
                       </div>
 
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 pt-0.5">
                         <button
                           type="button"
                           onClick={() => handleAdjustListQty(entry.id, -stepDelta)}
@@ -614,8 +853,8 @@ export function CustomerWorkspace({
                 className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 text-sm font-semibold text-white transition-colors hover:bg-blue-800 whitespace-nowrap"
               >
                 {shoppingList.length > 0
-                  ? 'Ir a recorrer los pasillos'
-                  : 'Explorar los pasillos sin lista'}
+                  ? 'Ir a los pasillos a buscarlos'
+                  : 'Ir directo a los pasillos'}
                 <ArrowRight className="h-4 w-4" />
               </button>
             </div>
@@ -635,7 +874,7 @@ export function CustomerWorkspace({
                     Paso 2 · Pasillos de la tienda
                   </h2>
                   <p className="mt-0.5 text-sm text-slate-600">
-                    Elige un pasillo y selecciona la cantidad de cada alimento que quieres llevar.
+                    Elige un pasillo. Luego toca «Agregar» en los alimentos que quieres.
                   </p>
                 </div>
                 <div className="relative w-full sm:w-60">
@@ -770,7 +1009,7 @@ export function CustomerWorkspace({
                             {status.code === 'out' ? (
                               <span className="inline-flex items-center gap-1 font-medium text-red-700">
                                 <XCircle className="h-3.5 w-3.5" />
-                                Sin stock
+                                Se acabó
                               </span>
                             ) : status.code === 'low' ? (
                               <span className="inline-flex items-center gap-1 font-medium text-amber-700">
@@ -795,7 +1034,7 @@ export function CustomerWorkspace({
                               className="h-11 w-full rounded-lg bg-blue-700 px-4 text-sm font-medium text-white transition-colors hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 whitespace-nowrap"
                             >
                               {item.stock <= 0
-                                ? 'Sin existencias'
+                                ? 'Se acabó'
                                 : `Agregar (${formatQuantity(stepQty, item.unit)})`}
                             </button>
                           ) : (
@@ -841,18 +1080,21 @@ export function CustomerWorkspace({
                   </h3>
                   <button
                     type="button"
-                    onClick={() => setStep('list')}
+                    onClick={() => {
+                      setListEntryMode('enter');
+                      setStep('list');
+                    }}
                     className="text-xs font-medium text-blue-700 hover:underline"
                   >
                     Editar lista
                   </button>
                 </div>
                 <ul className="mt-3 space-y-2.5 text-sm">
-                  {shoppingList.map((entry) => {
-                    const inCartQty = entry.foodId
-                      ? cartQuantityMap.get(entry.foodId) ?? 0
+                  {listAvailabilitySummary.details.map(({ entry, matched, status }) => {
+                    const inCartQty = matched
+                      ? cartQuantityMap.get(matched.id) ?? 0
                       : 0;
-                    const isDone = entry.foodId
+                    const isDone = matched
                       ? inCartQty >= entry.targetQuantity
                       : false;
 
@@ -864,14 +1106,18 @@ export function CustomerWorkspace({
                         <button
                           type="button"
                           onClick={() => {
-                            if (entry.category) {
+                            if (matched?.category) {
+                              setCategoryFilter(matched.category);
+                            } else if (entry.category) {
                               setCategoryFilter(entry.category);
                             }
                           }}
                           className={`flex items-center gap-2 text-left text-xs ${
                             isDone
                               ? 'text-emerald-800 line-through'
-                              : 'text-slate-800 hover:text-blue-700'
+                              : status === 'not-found' || status === 'out'
+                                ? 'text-slate-400'
+                                : 'text-slate-800 hover:text-blue-700'
                           }`}
                         >
                           <span
@@ -885,6 +1131,11 @@ export function CustomerWorkspace({
                           </span>
                           <span>
                             {entry.name} ({entry.targetQuantity} {entry.unitLabel})
+                            {status === 'not-found'
+                              ? ' · No está'
+                              : status === 'out'
+                                ? ' · Se acabó'
+                                : ''}
                           </span>
                         </button>
                       </li>
@@ -915,7 +1166,7 @@ export function CustomerWorkspace({
 
               {lines.length === 0 ? (
                 <p className="py-6 text-center text-xs text-slate-500">
-                  Todavía no agregas alimentos. Toca &ldquo;Agregar&rdquo; en cualquier producto del pasillo.
+                  Tu canasta está vacía. Toca «Agregar» en un alimento.
                 </p>
               ) : (
                 <div className="mt-3 space-y-3">
@@ -1139,10 +1390,10 @@ export function CustomerWorkspace({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="text-xs font-semibold text-slate-700">
-                      ¿Quieres calcular paso a paso con monedas y billetes?
+                      ¿Quieres sumar o restar en columnas?
                     </p>
                     <p className="text-[11px] text-slate-500">
-                      Puedes sumar los productos de tu cuenta o restar para ver tu vuelto.
+                      Te muestra la cuenta paso a paso con monedas y billetes.
                     </p>
                   </div>
                   <button
@@ -1156,8 +1407,8 @@ export function CustomerWorkspace({
                   >
                     <Calculator className="h-4 w-4" />
                     {showPaymentAlgorithm
-                      ? 'Ocultar algoritmo pictórico'
-                      : 'Usar algoritmo pictórico'}
+                      ? 'Ocultar columnas'
+                      : 'Sumar y restar en columnas'}
                   </button>
                 </div>
 
@@ -1209,10 +1460,10 @@ export function CustomerWorkspace({
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
             <div>
               <h2 className="font-display text-2xl font-semibold text-slate-900">
-                Paso 4 · Solicita tu vuelto
+                Paso 4 · Pide tu vuelto
               </h2>
               <p className="mt-1 text-sm text-slate-600">
-                Como pagaste más del total, revisa cuánto dinero te deben devolver.
+                Pagaste más que el total. Elige cuánto vuelto te deben dar.
               </p>
             </div>
             <button
@@ -1245,9 +1496,25 @@ export function CustomerWorkspace({
           <div className="space-y-4 rounded-xl border border-slate-200 p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-base font-semibold text-slate-900">
-                ¿Cuánto vuelto te corresponde pedir?
+                ¿Cuánto vuelto te tienen que dar?
               </p>
               <div className="flex flex-wrap items-center gap-2">
+                {speechAvailable && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      speakSpanish(
+                        `Pagaste con ${formatCurrency(cashValue)}. Tu compra cuesta ${formatCurrency(
+                          breakdown.finalTotal
+                        )}. ¿Cuánto vuelto te tienen que dar?`
+                      )
+                    }
+                    className="flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                  >
+                    <Volume2 className="h-4 w-4 text-blue-700" />
+                    Escuchar
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setShowChangeAlgorithm((prev) => !prev)}
@@ -1259,8 +1526,8 @@ export function CustomerWorkspace({
                 >
                   <Calculator className="h-4 w-4" />
                   {showChangeAlgorithm
-                    ? 'Ocultar algoritmo pictórico'
-                    : 'Resolver con algoritmo pictórico'}
+                    ? 'Ocultar columnas'
+                    : 'Calcular en columnas'}
                 </button>
                 <button
                   type="button"
@@ -1268,7 +1535,7 @@ export function CustomerWorkspace({
                   className="flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
                 >
                   <HelpCircle className="h-4 w-4" />
-                  {showChangeHelp ? 'Ocultar ayuda' : 'Ver ayuda para calcular'}
+                  {showChangeHelp ? 'Ocultar ayuda' : 'Ver ayuda'}
                 </button>
               </div>
             </div>
@@ -1373,7 +1640,7 @@ export function CustomerWorkspace({
               className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-6 text-sm font-semibold text-white transition-colors hover:bg-emerald-800 whitespace-nowrap"
             >
               <Coins className="h-4 w-4" />
-              Solicitar vuelto de {formatCurrency(expectedChange)} y ver boleta
+              Pedir vuelto de {formatCurrency(expectedChange)} y ver boleta
             </button>
           </div>
         </div>
@@ -1399,7 +1666,7 @@ export function CustomerWorkspace({
                     Boleta {latestReceipt.receiptNumber}
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Compra lista · Inventario actualizado
+                    Compra lista · Alimentos actualizados
                   </p>
                 </div>
               </div>

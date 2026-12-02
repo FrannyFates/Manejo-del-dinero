@@ -204,27 +204,27 @@ export function VendorWorkspace({
     const taxPercent = parseFloat(form.taxPercent || '0');
 
     if (trimmedName.length < 2) {
-      setFormError('Ingresa un nombre de alimento de al menos 2 caracteres.');
+      setFormError('Escribe un nombre de alimento más largo.');
       return;
     }
     if (Number.isNaN(unitPrice) || unitPrice <= 0) {
-      setFormError('El precio unitario debe ser mayor a 0.');
+      setFormError('El precio debe ser mayor que 0.');
       return;
     }
     if (Number.isNaN(stock) || stock < 0) {
-      setFormError('El stock no puede ser negativo.');
+      setFormError('La cantidad debe ser 0 o más.');
       return;
     }
     if (Number.isNaN(minStock) || minStock < 0) {
-      setFormError('El stock mínimo debe ser 0 o mayor.');
+      setFormError('El aviso debe ser 0 o más.');
       return;
     }
     if (Number.isNaN(discountPercent) || discountPercent < 0 || discountPercent > 70) {
-      setFormError('El descuento debe estar entre 0% y 70%.');
+      setFormError('La oferta debe estar entre 0% y 70%.');
       return;
     }
     if (Number.isNaN(taxPercent) || taxPercent < 0 || taxPercent > 30) {
-      setFormError('El impuesto debe estar entre 0% y 30%.');
+      setFormError('El IVA debe estar entre 0% y 30%.');
       return;
     }
 
@@ -242,7 +242,7 @@ export function VendorWorkspace({
         imageUrl: form.imageUrl || undefined,
         createdBy: studentName || 'Estudiante',
       });
-      setFormFeedback(`"${trimmedName}" actualizado en el inventario.`);
+      setFormFeedback(`Cambios guardados en «${trimmedName}».`);
       setEditingId(null);
       setForm(DEFAULT_FORM);
       if (fileInputRef.current) {
@@ -262,7 +262,7 @@ export function VendorWorkspace({
         imageUrl: form.imageUrl || undefined,
         createdBy: studentName || 'Estudiante',
       });
-      setFormFeedback(`"${trimmedName}" registrado correctamente.`);
+      setFormFeedback(`Guardaste «${trimmedName}» en la tienda.`);
       setForm(DEFAULT_FORM);
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
@@ -275,13 +275,13 @@ export function VendorWorkspace({
       {/* 4-Column Summary KPI Strip */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">Alimentos registrados</p>
+          <p className="text-xs font-medium text-slate-500">Alimentos anotados</p>
           <p className="mt-1 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
             {metrics.totalProducts}
           </p>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">Existencias totales</p>
+          <p className="text-xs font-medium text-slate-500">Cantidad guardada</p>
           <p className="mt-1 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
             {Number.isInteger(metrics.totalUnits)
               ? metrics.totalUnits
@@ -289,7 +289,7 @@ export function VendorWorkspace({
           </p>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">Alertas de reposición</p>
+          <p className="text-xs font-medium text-slate-500">Faltan por reponer</p>
           <p
             className={`mt-1 font-mono text-2xl font-semibold tabular-nums ${
               metrics.alertCount > 0 ? 'text-amber-700' : 'text-emerald-700'
@@ -299,7 +299,7 @@ export function VendorWorkspace({
           </p>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">Valor comercial en stock</p>
+          <p className="text-xs font-medium text-slate-500">Valor total en tienda</p>
           <p className="mt-1 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
             {formatCurrency(metrics.totalInventoryValue)}
           </p>
@@ -316,10 +316,10 @@ export function VendorWorkspace({
           <div className="flex flex-col gap-4 border-b border-slate-200 pb-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="font-display text-xl font-semibold text-slate-900">
-                Control de inventario
+                Productos en la tienda
               </h2>
               <p className="mt-0.5 text-sm text-slate-500">
-                Ajusta existencias, verifica alertas de reposición o edita precios e impuestos.
+                Suma o quita alimentos. Cambia sus precios cuando quieras.
               </p>
             </div>
           </div>
@@ -356,9 +356,9 @@ export function VendorWorkspace({
                 {(
                   [
                     { id: 'all', label: 'Todos' },
-                    { id: 'ok', label: 'Disponible' },
-                    { id: 'low', label: 'Bajo' },
-                    { id: 'out', label: 'Agotado' },
+                    { id: 'ok', label: 'Hay' },
+                    { id: 'low', label: 'Queda poco' },
+                    { id: 'out', label: 'Se acabó' },
                   ] as const
                 ).map((tab) => (
                   <button
@@ -383,10 +383,10 @@ export function VendorWorkspace({
             {filteredFoods.length === 0 ? (
               <div className="rounded-lg border border-dashed border-slate-200 py-12 text-center">
                 <p className="text-sm font-medium text-slate-700">
-                  No se encontraron alimentos con esa búsqueda.
+                  No encontramos alimentos con ese nombre.
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
-                  Cambia los filtros o agrega un alimento nuevo en el formulario de la derecha.
+                  Cambia el filtro o anota un alimento nuevo a la derecha.
                 </p>
               </div>
             ) : (
@@ -395,10 +395,10 @@ export function VendorWorkspace({
                   <tr className="border-b border-slate-200 text-xs font-medium text-slate-500">
                     <th className="py-3 pr-3">Alimento</th>
                     <th className="px-3 py-3 text-right">Precio final</th>
-                    <th className="px-3 py-3 text-right">Desc. / IVA</th>
+                    <th className="px-3 py-3 text-right">Oferta / IVA</th>
                     <th className="px-3 py-3 text-center">Cantidad en tienda</th>
-                    <th className="px-3 py-3">Estado</th>
-                    <th className="py-3 pl-3 text-right">Acciones</th>
+                    <th className="px-3 py-3">¿Cómo está?</th>
+                    <th className="py-3 pl-3 text-right">Cambiar</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -445,12 +445,12 @@ export function VendorWorkspace({
                             {formatCurrency(finalUnitPrice)}
                           </p>
                           <p className="text-xs text-slate-500">
-                            Base {formatCurrency(item.unitPrice)}/{item.unit}
+                            Normal {formatCurrency(item.unitPrice)}/{item.unit}
                           </p>
                         </td>
 
                         <td className="px-3 py-3.5 text-right font-mono text-xs text-slate-600 tabular-nums">
-                          <p>{item.discountPercent}% desc.</p>
+                          <p>{item.discountPercent}% oferta</p>
                           <p className="text-slate-500">
                             {item.taxPercent === 0 ? 'Sin IVA' : `${item.taxPercent}% IVA`}
                           </p>
@@ -493,7 +493,7 @@ export function VendorWorkspace({
                           {status.code === 'ok' && (
                             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
                               <CheckCircle2 className="h-4 w-4 shrink-0" />
-                              <span>Disponible</span>
+                              <span>Hay</span>
                             </span>
                           )}
                           {status.code === 'low' && (
@@ -505,7 +505,7 @@ export function VendorWorkspace({
                           {status.code === 'out' && (
                             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-red-700">
                               <XCircle className="h-4 w-4 shrink-0" />
-                              <span>Sin stock</span>
+                              <span>Se acabó</span>
                             </span>
                           )}
                         </td>
@@ -567,12 +567,12 @@ export function VendorWorkspace({
           <div className="flex items-center justify-between border-b border-slate-200 pb-4">
             <div>
               <h2 className="font-display text-xl font-semibold text-slate-900">
-                {editingId ? 'Editar alimento' : 'Registrar alimento'}
+                {editingId ? 'Cambiar alimento' : 'Anotar alimento nuevo'}
               </h2>
               <p className="mt-0.5 text-sm text-slate-500">
                 {editingId
-                  ? 'Cambia los datos del producto seleccionado.'
-                  : 'Agrega un alimento nuevo para vender en la tienda.'}
+                  ? 'Cambia los datos del alimento.'
+                  : 'Anota un alimento nuevo para la tienda.'}
               </p>
             </div>
             {editingId && (
@@ -659,7 +659,7 @@ export function VendorWorkspace({
                   htmlFor="food-price"
                   className="block text-xs font-medium text-slate-700"
                 >
-                  Precio (CLP $)
+                  Precio ($)
                 </label>
                 <input
                   id="food-price"
@@ -679,7 +679,7 @@ export function VendorWorkspace({
                   htmlFor="food-stock"
                   className="block text-xs font-medium text-slate-700"
                 >
-                  Cantidad inicial
+                  Cuántos hay
                 </label>
                 <input
                   id="food-stock"
@@ -699,7 +699,7 @@ export function VendorWorkspace({
                   htmlFor="food-min-stock"
                   className="block text-xs font-medium text-slate-700"
                 >
-                  Aviso mínimo
+                  Aviso si quedan
                 </label>
                 <input
                   id="food-min-stock"
@@ -720,7 +720,7 @@ export function VendorWorkspace({
                   htmlFor="food-discount"
                   className="block text-xs font-medium text-slate-700"
                 >
-                  Descuento (%)
+                  Oferta (%)
                 </label>
                 <input
                   id="food-discount"
@@ -741,7 +741,7 @@ export function VendorWorkspace({
                   htmlFor="food-tax"
                   className="block text-xs font-medium text-slate-700"
                 >
-                  Impuesto (IVA)
+                  IVA (impuesto)
                 </label>
                 <select
                   id="food-tax"
@@ -845,12 +845,12 @@ export function VendorWorkspace({
               </p>
               <div className="mt-2 space-y-1.5 font-mono text-xs tabular-nums">
                 <div className="flex justify-between text-slate-600">
-                  <span>1. Precio base</span>
+                  <span>1. Precio normal</span>
                   <span>{formatCurrency(previewPricing.base)}</span>
                 </div>
                 {previewPricing.discount > 0 && (
                   <div className="flex justify-between text-emerald-700">
-                    <span>2. Con {previewPricing.discount}% descuento</span>
+                    <span>2. Con {previewPricing.discount}% de oferta</span>
                     <span>{formatCurrency(previewPricing.afterDiscount)}</span>
                   </div>
                 )}
@@ -881,7 +881,7 @@ export function VendorWorkspace({
               type="submit"
               className="h-11 w-full rounded-lg bg-emerald-700 px-4 text-sm font-medium text-white transition-colors hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 whitespace-nowrap"
             >
-              {editingId ? 'Guardar cambios' : 'Registrar en inventario'}
+              {editingId ? 'Guardar cambios' : 'Guardar alimento en la tienda'}
             </button>
           </form>
         </aside>

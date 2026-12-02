@@ -68,19 +68,19 @@ export function TransactionHistory({
           </p>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">Total vendido (CLP)</p>
+          <p className="text-xs font-medium text-slate-500">Total vendido ($)</p>
           <p className="mt-1 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
             {formatCurrency(summary.totalSales)}
           </p>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">Descuentos aplicados</p>
+          <p className="text-xs font-medium text-slate-500">Descuentos hechos</p>
           <p className="mt-1 font-mono text-2xl font-semibold text-emerald-700 tabular-nums">
             {formatCurrency(summary.totalDiscountsGiven)}
           </p>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">IVA cobrado</p>
+          <p className="text-xs font-medium text-slate-500">IVA juntado</p>
           <p className="mt-1 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
             {formatCurrency(summary.totalTaxCollected)}
           </p>
@@ -91,10 +91,10 @@ export function TransactionHistory({
         <div className="flex flex-col gap-3 border-b border-slate-200 pb-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="font-display text-xl font-semibold text-slate-900">
-              Historial de boletas y compras
+              Boletas de compras guardadas
             </h2>
             <p className="mt-0.5 text-sm text-slate-600">
-              Revisa cada compra realizada y cuánto se pagó en pesos chilenos (CLP).
+              Mira cada compra. Revisa cuánto pagaron y el vuelto.
             </p>
           </div>
 
@@ -106,7 +106,7 @@ export function TransactionHistory({
               className="flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap shrink-0"
             >
               <Download className="h-4 w-4" />
-              Descargar CSV
+              Descargar tabla
             </button>
 
             {transactions.length > 0 &&
@@ -136,7 +136,7 @@ export function TransactionHistory({
                   onClick={() => setConfirmClear(true)}
                   className="h-10 rounded-lg px-3 text-sm font-medium text-slate-500 transition-colors hover:bg-red-50 hover:text-red-700 whitespace-nowrap shrink-0"
                 >
-                  Limpiar historial
+                  Borrar boletas
                 </button>
               ))}
           </div>
@@ -146,10 +146,10 @@ export function TransactionHistory({
           <div className="py-14 text-center">
             <ReceiptText className="mx-auto h-8 w-8 text-slate-300" />
             <p className="mt-3 text-sm font-medium text-slate-700">
-              Aún no hay compras guardadas
+              Todavía no hay boletas guardadas
             </p>
             <p className="mt-1 text-xs text-slate-500">
-              Cambia al rol Cliente, elige alimentos y confirma una compra para ver tu boleta aquí.
+              Entra como Cliente y paga una compra. Después verás tu boleta aquí.
             </p>
           </div>
         ) : (
