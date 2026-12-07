@@ -402,9 +402,16 @@ export default function App() {
               <button
                 type="button"
                 aria-pressed={duaPrefs.slowSpeech}
-                onClick={() =>
-                  setDuaPrefs((prev) => ({ ...prev, slowSpeech: !prev.slowSpeech }))
-                }
+                onClick={() => {
+                  const nextSlow = !duaPrefs.slowSpeech;
+                  setSpeechPace(nextSlow ? 'slow' : 'normal');
+                  setDuaPrefs((prev) => ({ ...prev, slowSpeech: nextSlow }));
+                  speakSpanish(
+                    nextSlow
+                      ? 'Voz lenta activada. Ahora leeré más despacio.'
+                      : 'Voz normal activada.'
+                  );
+                }}
                 className={`flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                   duaPrefs.slowSpeech
                     ? 'border-blue-700 bg-blue-700 text-white'
@@ -412,7 +419,7 @@ export default function App() {
                 }`}
               >
                 <Gauge className="h-3.5 w-3.5" />
-                Voz lenta
+                {duaPrefs.slowSpeech ? 'Voz lenta activa' : 'Voz lenta'}
               </button>
             )}
 
