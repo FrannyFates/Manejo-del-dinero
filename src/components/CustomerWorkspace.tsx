@@ -655,40 +655,62 @@ export function CustomerWorkspace({
                   const { finalUnitPrice } = calculateUnitFinalPrice(food);
                   const isOut = food.stock <= 0;
                   return (
-                    <button
+                    <div
                       key={food.id}
-                      type="button"
-                      onClick={() => handleToggleFoodInList(food)}
-                      className={`flex items-center gap-3 rounded-xl border p-3 text-left transition-colors ${
+                      className={`flex items-center gap-2 rounded-xl border p-2.5 transition-colors ${
                         inList
                           ? 'border-blue-600 bg-blue-50/50'
                           : isOut
-                            ? 'border-slate-200 bg-slate-50/70 hover:bg-slate-100/70'
+                            ? 'border-slate-200 bg-slate-50/70'
                             : 'border-slate-200 bg-white hover:bg-slate-50'
                       }`}
                     >
-                      <FoodVisual
-                        name={food.name}
-                        category={food.category}
-                        imageUrl={food.imageUrl}
-                        compact
-                        className="h-12 w-12 shrink-0 rounded-lg border border-slate-200"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold text-slate-900">
-                          {food.name}
-                        </p>
-                        <p className="mt-0.5 font-mono text-xs text-slate-600 tabular-nums">
-                          {formatCurrency(finalUnitPrice)} / {food.unit}
-                          {isOut ? ' · Se acabó' : ''}
-                        </p>
-                      </div>
-                      <span className="font-mono text-xs font-semibold text-blue-700 shrink-0">
-                        {inList
-                          ? `${formatQuantity(inList.targetQuantity, food.unit)}`
-                          : '+ Anotar'}
-                      </span>
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleFoodInList(food)}
+                        className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                      >
+                        <FoodVisual
+                          name={food.name}
+                          category={food.category}
+                          imageUrl={food.imageUrl}
+                          compact
+                          className="h-12 w-12 shrink-0 rounded-lg border border-slate-200"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold text-slate-900">
+                            {food.name}
+                          </p>
+                          <p className="mt-0.5 font-mono text-xs text-slate-600 tabular-nums">
+                            {formatCurrency(finalUnitPrice)} / {food.unit}
+                            {isOut ? ' · Se acabó' : ''}
+                          </p>
+                        </div>
+                        <span className="font-mono text-xs font-semibold text-blue-700 shrink-0">
+                          {inList
+                            ? `${formatQuantity(inList.targetQuantity, food.unit)}`
+                            : '+ Anotar'}
+                        </span>
+                      </button>
+
+                      {speechAvailable && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            speakSpanish(
+                              `${food.name}. Cuesta ${formatCurrency(finalUnitPrice)} por ${food.unit}. ${
+                                isOut ? 'Se acabó en la tienda.' : 'Sí hay disponible.'
+                              }`
+                            )
+                          }
+                          title={`Escuchar ${food.name}`}
+                          aria-label={`Escuchar ${food.name}`}
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-blue-700"
+                        >
+                          <Volume2 className="h-4 w-4" />
+                        </button>
+                      )}
+                    </div>
                   );
                 })}
               </div>
@@ -811,6 +833,29 @@ export function CustomerWorkspace({
                       </div>
 
                       <div className="flex items-center gap-1.5 pt-0.5">
+                        {speechAvailable && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const availabilitySpeech =
+                                status === 'ok' && matched
+                                  ? `Sí hay en el pasillo ${matched.category}.`
+                                  : status === 'partial' && matched
+                                    ? `Quedan solo ${formatQuantity(matched.stock, matched.unit)}.`
+                                    : status === 'out'
+                                      ? 'Se acabó en la tienda.'
+                                      : 'No está en esta tienda.';
+                              speakSpanish(
+                                `${entry.name}. Pediste ${entry.targetQuantity} ${entry.unitLabel}. ${availabilitySpeech}`
+                              );
+                            }}
+                            title={`Escuchar ${entry.name}`}
+                            aria-label={`Escuchar producto ${entry.name}`}
+                            className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-blue-700 hover:bg-blue-50"
+                          >
+                            <Volume2 className="h-4 w-4" />
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => handleAdjustListQty(entry.id, -stepDelta)}
@@ -1074,20 +1119,48 @@ export function CustomerWorkspace({
           <aside className="space-y-5 lg:col-span-4 lg:sticky lg:top-6">
             {shoppingList.length > 0 && (
               <div className="rounded-xl border border-slate-200 bg-white p-5">
-                <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
                   <h3 className="font-display text-base font-semibold text-slate-900">
                     Tu lista de compras
                   </h3>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setListEntryMode('enter');
-                      setStep('list');
-                    }}
-                    className="text-xs font-medium text-blue-700 hover:underline"
-                  >
-                    Editar lista
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {speechAvailable && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const listSpeech = listAvailabilitySummary.details
+                            .map(({ entry, matched, status }) => {
+                              const inCartQty = matched
+                                ? cartQuantityMap.get(matched.id) ?? 0
+                                : 0;
+                              const isDone = matched
+                                ? inCartQty >= entry.targetQuantity
+                                : false;
+                              if (isDone) return `${entry.name}: listo en tu canasta.`;
+                              if (status === 'out') return `${entry.name}: se acabó.`;
+                              if (status === 'not-found') return `${entry.name}: no está en la tienda.`;
+                              return `${entry.name}: ${entry.targetQuantity} ${entry.unitLabel}.`;
+                            })
+                            .join(' ');
+                          speakSpanish(`Tu lista de compras. ${listSpeech}`);
+                        }}
+                        className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-blue-700 hover:bg-slate-100 whitespace-nowrap"
+                      >
+                        <Volume2 className="h-3.5 w-3.5" />
+                        Escuchar
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setListEntryMode('enter');
+                        setStep('list');
+                      }}
+                      className="text-xs font-medium text-blue-700 hover:underline whitespace-nowrap"
+                    >
+                      Editar lista
+                    </button>
+                  </div>
                 </div>
                 <ul className="mt-3 space-y-2.5 text-sm">
                   {listAvailabilitySummary.details.map(({ entry, matched, status }) => {
@@ -1112,7 +1185,7 @@ export function CustomerWorkspace({
                               setCategoryFilter(entry.category);
                             }
                           }}
-                          className={`flex items-center gap-2 text-left text-xs ${
+                          className={`flex min-w-0 flex-1 items-center gap-2 text-left text-xs ${
                             isDone
                               ? 'text-emerald-800 line-through'
                               : status === 'not-found' || status === 'out'
@@ -1129,7 +1202,7 @@ export function CustomerWorkspace({
                           >
                             {isDone && <Check className="h-3.5 w-3.5" />}
                           </span>
-                          <span>
+                          <span className="truncate">
                             {entry.name} ({entry.targetQuantity} {entry.unitLabel})
                             {status === 'not-found'
                               ? ' · No está'
@@ -1138,6 +1211,31 @@ export function CustomerWorkspace({
                                 : ''}
                           </span>
                         </button>
+
+                        {speechAvailable && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const stateText = isDone
+                                ? 'Ya lo pusiste en tu canasta.'
+                                : status === 'out'
+                                  ? 'Se acabó en la tienda.'
+                                  : status === 'not-found'
+                                    ? 'No está en esta tienda.'
+                                    : matched
+                                      ? `Búscalo en el pasillo ${matched.category}.`
+                                      : '';
+                              speakSpanish(
+                                `${entry.name}. Pediste ${entry.targetQuantity} ${entry.unitLabel}. ${stateText}`
+                              );
+                            }}
+                            title={`Escuchar ${entry.name}`}
+                            aria-label={`Escuchar ${entry.name} de tu lista`}
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-blue-700 hover:bg-blue-50"
+                          >
+                            <Volume2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
                       </li>
                     );
                   })}
