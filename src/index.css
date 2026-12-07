@@ -21,6 +21,46 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* DUA 3.0 Adaptations */
+html.dua-large-text {
+  font-size: 112.5%;
+}
+
+html.dua-high-contrast body {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
+html.dua-high-contrast .border-slate-200 {
+  border-color: #94a3b8;
+}
+
+html.dua-high-contrast .border-slate-300 {
+  border-color: #64748b;
+}
+
+html.dua-high-contrast .text-slate-500 {
+  color: #334155;
+}
+
+html.dua-high-contrast .text-slate-600 {
+  color: #1e293b;
+}
+
+html.dua-high-contrast *:focus-visible {
+  outline: 3px solid #1d4ed8;
+  outline-offset: 2px;
+}
+
+html.dua-reduced-motion *,
+html.dua-reduced-motion ::before,
+html.dua-reduced-motion ::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after {
     animation-duration: 0.01ms !important;

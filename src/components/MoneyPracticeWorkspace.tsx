@@ -430,7 +430,7 @@ export function MoneyPracticeWorkspace() {
                   : 'text-slate-700 hover:text-slate-900'
               }`}
             >
-              1. Grupos de 10
+              1. Grupos de 10 y ábaco
             </button>
             <button
               type="button"
@@ -658,11 +658,23 @@ export function MoneyPracticeWorkspace() {
                     : 'border-amber-200 bg-amber-50 text-amber-900'
                 }`}
               >
-                <div className="flex items-start gap-2.5">
-                  {assembleResult.status === 'correct' && (
-                    <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex items-start gap-2.5">
+                    {assembleResult.status === 'correct' && (
+                      <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
+                    )}
+                    <p className="font-medium leading-relaxed">{assembleResult.message}</p>
+                  </div>
+                  {speechAvailable && (
+                    <button
+                      type="button"
+                      onClick={() => speakSpanish(assembleResult.message)}
+                      className="flex h-8 items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                    >
+                      <Volume2 className="h-3.5 w-3.5 text-blue-700" />
+                      Escuchar
+                    </button>
                   )}
-                  <p className="font-medium leading-relaxed">{assembleResult.message}</p>
                 </div>
               </div>
             )}
@@ -949,11 +961,23 @@ export function MoneyPracticeWorkspace() {
                     : 'border-amber-200 bg-amber-50 text-amber-900'
                 }`}
               >
-                <div className="flex items-start gap-2.5">
-                  {countResult.status === 'correct' && (
-                    <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex items-start gap-2.5">
+                    {countResult.status === 'correct' && (
+                      <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
+                    )}
+                    <p className="font-medium leading-relaxed">{countResult.message}</p>
+                  </div>
+                  {speechAvailable && (
+                    <button
+                      type="button"
+                      onClick={() => speakSpanish(countResult.message)}
+                      className="flex h-8 items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                    >
+                      <Volume2 className="h-3.5 w-3.5 text-blue-700" />
+                      Escuchar
+                    </button>
                   )}
-                  <p className="font-medium leading-relaxed">{countResult.message}</p>
                 </div>
               </div>
             )}
@@ -1204,11 +1228,23 @@ export function MoneyPracticeWorkspace() {
                     : 'border-amber-200 bg-amber-50 text-amber-900'
                 }`}
               >
-                <div className="flex items-start gap-2.5">
-                  {arithmeticResult.status === 'correct' && (
-                    <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex items-start gap-2.5">
+                    {arithmeticResult.status === 'correct' && (
+                      <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
+                    )}
+                    <p className="font-medium leading-relaxed">{arithmeticResult.message}</p>
+                  </div>
+                  {speechAvailable && (
+                    <button
+                      type="button"
+                      onClick={() => speakSpanish(arithmeticResult.message)}
+                      className="flex h-8 items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                    >
+                      <Volume2 className="h-3.5 w-3.5 text-blue-700" />
+                      Escuchar
+                    </button>
                   )}
-                  <p className="font-medium leading-relaxed">{arithmeticResult.message}</p>
                 </div>
               </div>
             )}

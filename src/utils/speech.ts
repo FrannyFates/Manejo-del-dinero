@@ -1,5 +1,27 @@
+export type SpeechPace = 'normal' | 'slow';
+
+const SPEECH_PACE_KEY = 'mercado_aula_speech_pace';
+
 export function isSpeechSupported(): boolean {
   return typeof window !== 'undefined' && 'speechSynthesis' in window;
+}
+
+export function getSpeechPace(): SpeechPace {
+  if (typeof window === 'undefined') return 'normal';
+  try {
+    return localStorage.getItem(SPEECH_PACE_KEY) === 'slow' ? 'slow' : 'normal';
+  } catch {
+    return 'normal';
+  }
+}
+
+export function setSpeechPace(pace: SpeechPace): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(SPEECH_PACE_KEY, pace);
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 export function stopSpeaking(): void {
@@ -21,6 +43,7 @@ export function formatSpeechForChileanPesos(text: string): string {
     })
     .replace(/\$/g, 'pesos')
     .replace(/\s*=\s*/g, ' es igual a ')
+    .replace(/→/g, ' pasa a ')
     .replace(/\bCLP\b/g, 'pesos chilenos');
 }
 
@@ -31,7 +54,7 @@ export function speakSpanish(text: string): void {
     const spokenText = formatSpeechForChileanPesos(text);
     const utterance = new SpeechSynthesisUtterance(spokenText);
     utterance.lang = 'es-CL';
-    utterance.rate = 0.92; // Slightly slower, clearer pace for adult learners
+    utterance.rate = getSpeechPace() === 'slow' ? 0.72 : 0.92;
     utterance.pitch = 1;
 
     const voices = window.speechSynthesis.getVoices();

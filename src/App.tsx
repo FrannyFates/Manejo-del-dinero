@@ -3,11 +3,16 @@ import {
   ArrowLeft,
   ArrowRight,
   Banknote,
+  Eye,
+  Gauge,
   History,
   RotateCcw,
   ShoppingCart,
   Store,
+  Type,
   User,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { ClassroomGuideModal } from './components/ClassroomGuideModal';
 import { CustomerWorkspace } from './components/CustomerWorkspace';
@@ -28,8 +33,45 @@ import {
   roundMoney,
   roundQuantity,
 } from './utils/pricing';
+import {
+  isSpeechSupported,
+  setSpeechPace,
+  speakSpanish,
+  stopSpeaking,
+} from './utils/speech';
 
 const STORAGE_KEY = 'mercado_aula_clp_v4';
+const DUA_STORAGE_KEY = 'mercado_aula_dua_v1';
+
+interface DuaPreferences {
+  largeText: boolean;
+  slowSpeech: boolean;
+  highContrast: boolean;
+  calmMotion: boolean;
+}
+
+function loadDuaPreferences(): DuaPreferences {
+  try {
+    const raw = localStorage.getItem(DUA_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<DuaPreferences>;
+      return {
+        largeText: Boolean(parsed.largeText),
+        slowSpeech: Boolean(parsed.slowSpeech),
+        highContrast: Boolean(parsed.highContrast),
+        calmMotion: Boolean(parsed.calmMotion),
+      };
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return {
+    largeText: false,
+    slowSpeech: false,
+    highContrast: false,
+    calmMotion: false,
+  };
+}
 
 interface PersistedState {
   foods: FoodItem[];
@@ -88,6 +130,21 @@ export default function App() {
   );
   const [isGuideOpen, setIsGuideOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [duaPrefs, setDuaPrefs] = useState<DuaPreferences>(() => loadDuaPreferences());
+  const speechAvailable = isSpeechSupported();
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle('dua-large-text', duaPrefs.largeText);
+    root.classList.toggle('dua-high-contrast', duaPrefs.highContrast);
+    root.classList.toggle('dua-reduced-motion', duaPrefs.calmMotion);
+    setSpeechPace(duaPrefs.slowSpeech ? 'slow' : 'normal');
+    try {
+      localStorage.setItem(DUA_STORAGE_KEY, JSON.stringify(duaPrefs));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [duaPrefs]);
 
   useEffect(() => {
     try {
@@ -318,6 +375,101 @@ export default function App() {
         </div>
       </header>
 
+      {/* DUA 3.0 Universal Accessibility & Comfort Strip */}
+      <div className="border-b border-slate-200 bg-slate-50/90">
+        <div className="mx-auto flex max-w-[1320px] flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 sm:px-6 lg:px-8">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold text-slate-600 mr-1 whitespace-nowrap shrink-0">
+              Tus apoyos (DUA):
+            </span>
+            <button
+              type="button"
+              aria-pressed={duaPrefs.largeText}
+              onClick={() =>
+                setDuaPrefs((prev) => ({ ...prev, largeText: !prev.largeText }))
+              }
+              className={`flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                duaPrefs.largeText
+                  ? 'border-blue-700 bg-blue-700 text-white'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <Type className="h-3.5 w-3.5" />
+              Texto grande
+            </button>
+
+            {speechAvailable && (
+              <button
+                type="button"
+                aria-pressed={duaPrefs.slowSpeech}
+                onClick={() =>
+                  setDuaPrefs((prev) => ({ ...prev, slowSpeech: !prev.slowSpeech }))
+                }
+                className={`flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  duaPrefs.slowSpeech
+                    ? 'border-blue-700 bg-blue-700 text-white'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                <Gauge className="h-3.5 w-3.5" />
+                Voz lenta
+              </button>
+            )}
+
+            <button
+              type="button"
+              aria-pressed={duaPrefs.highContrast}
+              onClick={() =>
+                setDuaPrefs((prev) => ({ ...prev, highContrast: !prev.highContrast }))
+              }
+              className={`flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                duaPrefs.highContrast
+                  ? 'border-slate-900 bg-slate-900 text-white'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <Eye className="h-3.5 w-3.5" />
+              Más contraste
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={duaPrefs.calmMotion}
+              onClick={() =>
+                setDuaPrefs((prev) => ({ ...prev, calmMotion: !prev.calmMotion }))
+              }
+              className={`flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                duaPrefs.calmMotion
+                  ? 'border-emerald-700 bg-emerald-700 text-white'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              Sin animaciones
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {speechAvailable && (
+              <button
+                type="button"
+                onClick={stopSpeaking}
+                className="flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-100 whitespace-nowrap shrink-0"
+              >
+                <VolumeX className="h-3.5 w-3.5 text-slate-600" />
+                Parar voz
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setIsGuideOpen(true)}
+              className="flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-100 md:hidden whitespace-nowrap shrink-0"
+            >
+              Ver guía
+            </button>
+          </div>
+        </div>
+      </div>
+
       {/* Inline Reset Confirmation Strip */}
       {confirmReset && (
         <div className="border-b border-amber-200 bg-amber-50">
@@ -495,26 +647,47 @@ export default function App() {
                   Menú principal · Pesos chilenos ($)
                 </p>
                 <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl [text-wrap:balance]">
-                  ¿Qué quieres practicar hoy?
+                  {studentName.trim()
+                    ? `¡Hola, ${studentName.trim()}! ¿Qué quieres practicar hoy?`
+                    : '¡Hola! ¿Qué quieres practicar hoy?'}
                 </h1>
                 <p className="mt-2 text-base text-slate-600">
-                  Juega a comprar y vender alimentos en la tienda. También puedes practicar con monedas y billetes con ayuda de audio.
+                  Elige una actividad para aprender a tu ritmo. Puedes usar la voz, el teclado o tocar la pantalla.
                 </p>
               </div>
 
-              <div className="flex h-11 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 shrink-0">
-                <User className="h-4 w-4 text-slate-400 shrink-0" />
-                <label htmlFor="menu-participant-name" className="sr-only">
-                  Tu nombre
-                </label>
-                <input
-                  id="menu-participant-name"
-                  type="text"
-                  value={studentName}
-                  onChange={(e) => setStudentName(e.target.value)}
-                  placeholder="Tu nombre"
-                  className="w-40 bg-transparent text-sm font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none"
-                />
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {speechAvailable && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      speakSpanish(
+                        `${
+                          studentName.trim() ? `Hola ${studentName.trim()}. ` : 'Hola. '
+                        }¿Qué quieres practicar hoy? Tienes dos actividades. Primera actividad: Entrar a la tienda para jugar como cliente o profesor. Segunda actividad: Ejercicios con dinero para aprender con el ábaco, monedas y billetes.`
+                      )
+                    }
+                    className="flex h-11 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                  >
+                    <Volume2 className="h-4 w-4 text-blue-700" />
+                    Escuchar bienvenida
+                  </button>
+                )}
+
+                <div className="flex h-11 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 shrink-0">
+                  <User className="h-4 w-4 text-slate-400 shrink-0" />
+                  <label htmlFor="menu-participant-name" className="sr-only">
+                    Tu nombre
+                  </label>
+                  <input
+                    id="menu-participant-name"
+                    type="text"
+                    value={studentName}
+                    onChange={(e) => setStudentName(e.target.value)}
+                    placeholder="Tu nombre"
+                    className="w-36 bg-transparent text-sm font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none"
+                  />
+                </div>
               </div>
             </div>
 
@@ -585,11 +758,11 @@ export default function App() {
                   </div>
 
                   <p className="mt-4 text-sm leading-relaxed text-slate-600">
-                    Aprende cuánto vale cada moneda y billete. Practica a tu ritmo cómo armar precios, contar dinero, sumar y restar.
+                    Aprende cuánto vale cada moneda y billete. Practica a tu ritmo con el ábaco, precios, sumas y restas.
                   </p>
 
                   <div className="mt-5 space-y-2 border-t border-slate-100 pt-4 text-xs text-slate-600">
-                    <p>· 1. Grupos de 10: cambia $10, $100 y $1.000.</p>
+                    <p>· 1. Grupos de 10 y ábaco: junta de a 10 y cambia de columna.</p>
                     <p>· 2. Armar monto: junta el dinero pedido.</p>
                     <p>· 3. Contar dinero: cuenta cuánto dinero hay.</p>
                     <p>· 4. Sumar en columnas: ordena por colores y suma o resta.</p>
@@ -608,6 +781,35 @@ export default function App() {
                   </button>
                 </div>
               </article>
+            </div>
+
+            {/* Clean Visual Color Key for the Decimal System */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-5 py-4">
+              <p className="text-xs font-semibold text-slate-700">
+                Colores de las columnas en toda la aplicación:
+              </p>
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-slate-700 tabular-nums">
+                <span className="inline-flex items-center gap-2">
+                  <span aria-hidden="true" className="h-3.5 w-3.5 rounded-xs bg-orange-600" />
+                  DM Naranja ($10.000)
+                </span>
+                <span className="inline-flex items-center gap-2">
+                  <span aria-hidden="true" className="h-3.5 w-3.5 rounded-xs border border-yellow-500 bg-yellow-300" />
+                  UM Amarilla ($1.000)
+                </span>
+                <span className="inline-flex items-center gap-2">
+                  <span aria-hidden="true" className="h-3.5 w-3.5 rounded-xs bg-green-600" />
+                  C Verde ($100)
+                </span>
+                <span className="inline-flex items-center gap-2">
+                  <span aria-hidden="true" className="h-3.5 w-3.5 rounded-xs bg-red-600" />
+                  D Roja ($10)
+                </span>
+                <span className="inline-flex items-center gap-2">
+                  <span aria-hidden="true" className="h-3.5 w-3.5 rounded-xs bg-blue-600" />
+                  U Azul ($1)
+                </span>
+              </div>
             </div>
           </div>
         ) : activeTab === 'practice' ? (
